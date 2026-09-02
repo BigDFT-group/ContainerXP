@@ -55,7 +55,7 @@ images:
         --build-arg FORCE_IPV6=1 --build-arg UBUNTU_VERSION=26.04
         --build-arg CUDA_TOOLKIT=13-3 --tag bigdft/ground:oneapi-2026.1-ubuntu26-cuda13.3-lean .
       full_sdk: >-
-        docker build --file Dockerfiles/Dockerfile-bigdft-sdk --target sdk
+        docker build --file ../ContainerXP/Dockerfiles/Dockerfile-bigdft-sdk --target sdk
         --build-arg BASE_IMAGE=bigdft/ground:oneapi-2026.1-ubuntu26-cuda13.3-lean
         --build-arg CODENAME=oneapi-cuda-hpc --build-arg SDK_KOKKOS_CUDA_ARCH=TURING75
         --build-arg SDK_CONDITIONS='+sycl,+python,+devdoc,+simulation,+sirius,+kokkos'
@@ -84,3 +84,74 @@ images:
     operational_notes:
       - Intel repository access may require IPv6; the ground recipe handles that separately from NVIDIA repository access.
       - CUDA stubs are build-time link aids. Runtime GPU validation requires the NVIDIA container runtime.
+
+  - id: oneapi-2026.1-ubuntu24-cuda12.8-turing75-core-sdk
+    status: initial-build-pending
+    consumer: BigDFT Suite oneAPI/CUDA development and CI baseline
+    codename: oneapi-cuda128-hpc
+    source:
+      suite_remote: https://gitlab.com/luigigenovese/bigdft-suite.git
+      suite_branch: oneapi-2026.1-cuda12.8-ubuntu24
+      suite_commit: 64613807d1b36534439c4324e098dad776e380d3
+      tarballs_branch: core-plugins
+    selection:
+      target_flavor: core
+      optional_conditions:
+        - oneapi
+        - sycl
+        - python
+        - devdoc
+        - simulation
+        - sirius
+        - kokkos
+      sdk_packages:
+        - boost
+        - swig
+        - core-upstream-suite
+      kokkos_cuda_arch: TURING75
+      platform:
+        ubuntu: '24.04'
+        oneapi: '2026.1'
+        cuda: '12.8'
+        unified_runtime: '6.3.0'
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-oneapi-latest
+        local_tag: bigdft/ground:oneapi-2026.1-ubuntu24-cuda12.8-sm75-r1
+        publish: false
+      full_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-sdk
+        local_tag: bigdft/core-sdk:oneapi-2026.1-ubuntu24-cuda12.8-turing75-r1
+        publish: false
+    commands:
+      ground: >-
+        docker build --network=host --file Dockerfiles/Dockerfile-ground-oneapi-latest
+        --build-arg FORCE_IPV6=1 --build-arg UBUNTU_VERSION=24.04
+        --build-arg CUDA_TOOLKIT=12-8 --build-arg CUDA_PACKAGES=cuda-toolkit-12-8
+        --tag bigdft/ground:oneapi-2026.1-ubuntu24-cuda12.8-sm75-r1 .
+      sdk_working_directory: BigDFT Suite checkout (local context)
+      sdk: >-
+        docker build --file ../ContainerXP/Dockerfiles/Dockerfile-bigdft-sdk --target sdk
+        --build-arg BASE_IMAGE=bigdft/ground:oneapi-2026.1-ubuntu24-cuda12.8-sm75-r1
+        --build-arg CODENAME=oneapi-cuda128-hpc --build-arg BIGDFT_SUITE_SOURCE_MODE=copy
+        --build-arg BIGDFT_SUITE_COPY_SUBDIR=. --build-arg SDK_KOKKOS_CUDA_ARCH=TURING75
+        --build-arg SDK_APT_UPGRADE=0 --build-arg SDK_APT_PACKAGES='gettext intltool libmount-dev libselinux1-dev'
+        --build-arg SDK_PACKAGES='boost swig core-upstream-suite'
+        --build-arg SDK_CONDITIONS='+oneapi,+sycl,+python,+devdoc,+simulation,+sirius,+kokkos'
+        --tag bigdft/core-sdk:oneapi-2026.1-ubuntu24-cuda12.8-turing75-r1 .
+    validation:
+      - pending: run validate-nvidia-oneapi-stack under NVIDIA Container Toolkit before BigDFT.
+      - pending: validate UR CUDA adapter discovery through sycl-ls and the SYCL GPU kernel.
+      - pending: build BigDFT and run the explicit sm_75 PSolver GPU test.
+    update_triggers:
+      - Any oneAPI/CUDA/UR version update or change to NVIDIA Container Toolkit behavior.
+      - Any edit to the paired oneapi-cuda128-hpc rcfiles or oneapi conditional.
+      - Kokkos/KokkosFFT/FFTW, MPI, MKL, OpenCL ICD, or Suite source updates.
+    retention:
+      keep_full_sdk_locally: true
+      keep_ground_locally: true
+      rationale: Preserve this conservative baseline independently from the CUDA 13 rollback image chain.
+    operational_notes:
+      - CUDA toolkit packages are used without CUDA driver or kernel packages.
+      - CUDA lib/stubs is permitted for link-time CMake/configure resolution only and is removed from runtime LD_LIBRARY_PATH.
+      - NVIDIA OpenCL is exposed through nvidia.icd and requires host driver injection at runtime.

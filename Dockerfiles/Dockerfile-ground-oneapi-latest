@@ -6,14 +6,14 @@
 
 # syntax=docker/dockerfile:1
 
-ARG UBUNTU_VERSION=26.04
+ARG UBUNTU_VERSION=24.04
 FROM ubuntu:${UBUNTU_VERSION}
 LABEL maintainer=bigdft-developers@lists.launchpad.net
 
 ARG UBUNTU_VERSION
 ARG UBUNTU_CODENAME=
-ARG ONEAPI_PACKAGES=intel-oneapi-toolkit
-ARG CUDA_TOOLKIT=13-3
+ARG ONEAPI_PACKAGES="intel-oneapi-dpcpp-cpp-2026.1 intel-oneapi-compiler-fortran-2026.1 intel-oneapi-compiler-shared-2026.1 intel-oneapi-openmp-2026.1 intel-oneapi-mpi-devel-2021.18 intel-oneapi-mkl-devel-2026.1 intel-oneapi-mkl-sycl-devel-2026.1 intel-oneapi-tbb-devel-2023.1 intel-oneapi-umf-1.1"
+ARG CUDA_TOOLKIT=12-8
 ARG CUDA_PACKAGES=
 ARG ENABLE_INTEL_GPU_REPO=0
 ARG EXTRA_APT_PACKAGES=
@@ -50,7 +50,7 @@ RUN set -eux; \
     :
 
 RUN set -eux; \
-    packages="autoconf automake bison build-essential cmake doxygen flex git git-lfs libblas-dev liblapack-dev libopenmpi-dev libpcre2-dev libtool libze-dev ocl-icd-opencl-dev pocl-opencl-icd clinfo pkg-config python3-dev python3-setuptools g++-16 ${ONEAPI_PACKAGES}"; \
+    packages="autoconf automake bison build-essential cmake doxygen flex git git-lfs libblas-dev liblapack-dev libopenmpi-dev libpcre2-dev libtool libze-dev ocl-icd-opencl-dev pocl-opencl-icd clinfo pkg-config python3-dev python3-setuptools g++ ${ONEAPI_PACKAGES}"; \
     apt-get update && apt-get upgrade -y; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $packages $EXTRA_APT_PACKAGES; \
     rm -f /etc/apt/apt.conf.d/99force-ipv6; \
@@ -64,13 +64,11 @@ RUN set -eux; \
       wget -4 -q "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu${release}/x86_64/cuda-keyring_1.1-1_all.deb"; \
       dpkg -i cuda-keyring_1.1-1_all.deb; rm -f cuda-keyring_1.1-1_all.deb; \
       if [ -n "$CUDA_PACKAGES" ]; then packages="$CUDA_PACKAGES"; \
-      else packages="cuda-toolkit-${CUDA_TOOLKIT} cuda-driver-dev-${CUDA_TOOLKIT}"; fi; \
+      else packages="cuda-toolkit-${CUDA_TOOLKIT}"; fi; \
       apt-get update; \
       DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $packages; \
-      ln -sf libcuda.so /usr/local/cuda/targets/x86_64-linux/lib/stubs/libcuda.so.1; \
+      test -r /usr/local/cuda/targets/x86_64-linux/lib/stubs/libcuda.so; ln -sf libcuda.so /usr/local/cuda/targets/x86_64-linux/lib/stubs/libcuda.so.1; \
     fi; \
-    test -r /etc/OpenCL/vendors/intel64.icd; \
-    test -e "$(cat /etc/OpenCL/vendors/intel64.icd)"; \
     # The NVIDIA driver supplies libnvidia-opencl.so.1 at container run time.
     # Keep POCL too: it provides the CPU OpenCL platform used by generic CI.
     printf '%s\n' 'libnvidia-opencl.so.1' > /etc/OpenCL/vendors/nvidia.icd; \
@@ -78,6 +76,28 @@ RUN set -eux; \
 
 RUN printf '%s\n' \
       '#!/usr/bin/env bash' \
+      'had_nounset=0' \
+      'case "$-" in *u*) had_nounset=1; set +u ;; esac' \
       'source /opt/intel/oneapi/setvars.sh' \
+      '[ "$had_nounset" -eq 0 ] || set -u' \
       > /etc/bigdft-toolchain-init.sh && \
     chmod +x /etc/bigdft-toolchain-init.sh
+
+# Stubs are link-time-only.  The SDK entrypoint sources this hook after oneAPI
+# setup, so a host-provided libcuda.so.1 wins at container runtime.
+RUN mkdir -p /etc/container-init.d && \
+    printf '%s\n' \
+      '#!/usr/bin/env bash' \
+      'cuda_stubs="/usr/local/cuda/targets/x86_64-linux/lib/stubs"' \
+      'filtered=""' \
+      'old_ifs="$IFS"; IFS=:' \
+      'for path in ${LD_LIBRARY_PATH:-}; do' \
+      '  [ "$path" = "$cuda_stubs" ] && continue' \
+      '  filtered="${filtered:+${filtered}:}${path}"' \
+      'done' \
+      'IFS="$old_ifs"' \
+      'export LD_LIBRARY_PATH="$filtered"' \
+      > /etc/container-init.d/10-cuda-runtime.sh && \
+    chmod +x /etc/container-init.d/10-cuda-runtime.sh
+
+COPY Dockerfiles/scripts/validate-nvidia-oneapi-stack.sh /usr/local/bin/validate-nvidia-oneapi-stack
