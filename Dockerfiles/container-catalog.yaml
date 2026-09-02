@@ -92,7 +92,7 @@ images:
     source:
       suite_remote: https://gitlab.com/luigigenovese/bigdft-suite.git
       suite_branch: oneapi-2026.1-cuda12.8-ubuntu24
-      suite_commit: 80888426adba5856f4c1948e74228f130131261e
+      suite_commit: 1b9dbbdea673cd6a7a295789a1db51c8e99572b9
       tarballs_branch: core-plugins
     selection:
       target_flavor: core
@@ -113,7 +113,7 @@ images:
         ubuntu: '24.04'
         oneapi: '2026.1'
         cuda: '12.8'
-        unified_runtime_adapter: 'intel/llvm nightly-2026-07-24 (matched to oneAPI 2026.1.1.20260724)'
+        unified_runtime_adapter: 'intel/llvm v7.0.0 (UR dispatch tables matched to oneAPI 2026.1.1.20260724)'
     lineage:
       ground:
         dockerfile: Dockerfiles/Dockerfile-ground-oneapi-latest
@@ -121,7 +121,7 @@ images:
         publish: false
       full_sdk:
         dockerfile: Dockerfiles/Dockerfile-bigdft-sdk
-        local_tag: bigdft/core-sdk:oneapi-2026.1-ubuntu24-cuda12.8-turing75-r2
+        local_tag: bigdft/core-sdk:oneapi-2026.1-ubuntu24-cuda12.8-turing75-r3
         publish: false
     commands:
       ground: >-
@@ -138,13 +138,13 @@ images:
         --build-arg SDK_APT_UPGRADE=0 --build-arg SDK_APT_PACKAGES='gettext intltool libmount-dev libselinux1-dev'
         --build-arg SDK_PACKAGES='boost swig core-upstream-suite'
         --build-arg SDK_CONDITIONS='+oneapi,+sycl,+python,+devdoc,+simulation,+sirius,+kokkos'
-        --tag bigdft/core-sdk:oneapi-2026.1-ubuntu24-cuda12.8-turing75-r2 .
+        --tag bigdft/core-sdk:oneapi-2026.1-ubuntu24-cuda12.8-turing75-r3 .
     validation:
       - pending: run validate-nvidia-oneapi-stack under NVIDIA Container Toolkit before BigDFT.
-      - blocked: v6.3.0 adapter is ABI-incompatible with the installed oneAPI 2026.1.1.20260724 loader; rebuild with the matched nightly adapter before sycl-ls validation.
+      - blocked: v6.3.0 and the July 24 nightly adapter have incompatible UR dispatch tables; rebuild with released v7.0.0 before sycl-ls validation.
       - pending: build BigDFT and run the explicit sm_75 PSolver GPU test.
     update_triggers:
-      - Any oneAPI/CUDA/UR version update or change to NVIDIA Container Toolkit behavior. Update the matched Intel LLVM adapter revision with the oneAPI compiler build date.
+      - Any oneAPI/CUDA/UR version update or change to NVIDIA Container Toolkit behavior. Revalidate the selected released Intel LLVM adapter ABI against the packaged oneAPI loader.
       - Any edit to the paired oneapi-cuda128-hpc rcfiles or oneapi conditional.
       - Kokkos/KokkosFFT/FFTW, MPI, MKL, OpenCL ICD, or Suite source updates.
     retention:
