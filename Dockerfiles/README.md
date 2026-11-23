@@ -300,3 +300,24 @@ docker run --rm --gpus all nvidia/cuda:12.5.0-base-ubuntu24.04 nvidia-smi
 
 - Stage/option documentation comments added at the top of each Dockerfile were preserved during the move.
 - Graph files (`dot.viz`, `dot.png`) are currently left at top level for reference.
+
+### Revising only Kokkos dependencies in an existing full SDK
+
+Use a new revision tag and a suite source archive from a recorded commit.
+`Dockerfile-bigdft-sdk` accepts `SDK_BUILD_ARGS='--force --autogen'` so an
+existing SDK can rebuild selected roots and their dependencies through JHBuild.
+For the Kokkos 5.2.2 / KokkosFFT 2.0.0 revision, select
+`SDK_PACKAGES=kokkosfft`, `SDK_CONDITIONS=+kokkos`, and the matching codename.
+Other installed upstream packages are inherited from the recorded base SDK;
+this is a dependency revision, not a ground-image refresh.
+
+Use a fresh `BIGDFT_RCFILES_DIR` when the base image carries older custom
+rcfiles, so the helper resolves the paired rcfiles from the selected suite
+source. The tarball cache must already contain the published release archives.
+Validate an external CMake consumer, the PSolver tests and the paired Suite
+build before publication or changing a CI image reference.
+
+The `gnu-ubuntu24-kokkos522-core-sdk-r1` entry in
+[container-catalog.yaml](container-catalog.yaml) records the pinned base digest,
+source and validation commits, complete build/check commands, and publication
+digest for the GNU Kokkos CI image.
