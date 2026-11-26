@@ -1,0 +1,77 @@
+# File role: LLVM flang/MPICH ground image for BigDFT SDKs and Futile CI.
+# Build arguments: UBUNTU_VERSION, LLVM_VERSION, MPICH_VERSION, MPI_PREFIX,
+#                  APT_UPGRADE, EXTRA_APT_PACKAGES.
+#
+# Toolchain: gcc/g++ (C/C++) + flang-new-${LLVM_VERSION} (Fortran) from the
+# Ubuntu archive. Ubuntu's libopenmpi-dev ships Fortran modules compiled by
+# gfortran, which flang cannot read, so MPICH is built from source with
+# FC=flang-new and installed in ${MPI_PREFIX} (exposed via PATH and
+# LD_LIBRARY_PATH). BLAS/LAPACK come from apt (plain C ABI, compiler neutral).
+# Licensing: LLVM is Apache-2.0 with LLVM exception, MPICH is BSD-like; this
+# image may be published.
+
+# syntax=docker/dockerfile:1
+
+ARG UBUNTU_VERSION=24.04
+FROM ubuntu:${UBUNTU_VERSION}
+LABEL maintainer=bigdft-developers@lists.launchpad.net
+
+ARG LLVM_VERSION=20
+ARG MPICH_VERSION=4.3.2
+ARG MPI_PREFIX=/opt/mpich
+ARG APT_UPGRADE=1
+ARG EXTRA_APT_PACKAGES=
+
+ENV SHELL=/bin/bash
+ENV LANG=C.UTF-8
+ENV PYTHON=python3
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV LD_LIBRARY_PATH=
+ENV LIBRARY_PATH=
+ENV PKG_CONFIG_PATH=
+ENV CMAKE_PREFIX_PATH=
+
+# binutils and libc6-dev are not pulled in by flang-${LLVM_VERSION}; without
+# them linking fails with "Executable ld doesn't exist".
+RUN set -eux; \
+    apt-get update; \
+    if [ "$APT_UPGRADE" = 1 ]; then apt-get upgrade -y; fi; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl wget gpg-agent software-properties-common \
+      autoconf automake bison build-essential binutils libc6-dev cmake doxygen flex \
+      flang-${LLVM_VERSION} \
+      git git-lfs libblas-dev liblapack-dev libpcre2-dev libyaml-dev \
+      libtool pkg-config python3-dev python3-setuptools; \
+    if [ -n "$EXTRA_APT_PACKAGES" ]; then \
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $EXTRA_APT_PACKAGES; \
+    fi; \
+    rm -rf /var/lib/apt/lists/*
+
+# Generic names for the Fortran compiler (flang, flang-new) for build systems
+# that do not take FC from the environment.
+RUN ln -sf /usr/bin/flang-new-${LLVM_VERSION} /usr/local/bin/flang-new && \
+    ln -sf /usr/bin/flang-new-${LLVM_VERSION} /usr/local/bin/flang
+
+# MPICH built with flang so that mpi.mod / mpi_f08.mod are flang modules.
+RUN set -eux; \
+    mkdir -p /tmp/mpich && cd /tmp/mpich; \
+    curl -fsSL https://www.mpich.org/static/downloads/${MPICH_VERSION}/mpich-${MPICH_VERSION}.tar.gz \
+      | tar xz --strip-components=1; \
+    ./configure --prefix=${MPI_PREFIX} \
+      CC=gcc CXX=g++ FC=flang-new-${LLVM_VERSION} F77=flang-new-${LLVM_VERSION} \
+      --enable-fortran=all --disable-doc --enable-shared --disable-static; \
+    make -j"$(nproc)"; \
+    make install; \
+    cd / && rm -rf /tmp/mpich
+
+ENV MPI_HOME=${MPI_PREFIX}
+ENV PATH=${MPI_PREFIX}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV LD_LIBRARY_PATH=${MPI_PREFIX}/lib
+ENV PKG_CONFIG_PATH=${MPI_PREFIX}/lib/pkgconfig
+ENV CMAKE_PREFIX_PATH=${MPI_PREFIX}
+ENV FC=flang-new-${LLVM_VERSION}
+ENV F77=flang-new-${LLVM_VERSION}
+
+RUN curl -fsSL https://bootstrap.pypa.io/get-pip.py -o /tmp/get-pip.py && \
+    "$PYTHON" /tmp/get-pip.py --break-system-packages && \
+    rm -f /tmp/get-pip.py

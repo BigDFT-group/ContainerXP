@@ -1,0 +1,50 @@
+###############################################################################
+# DO NOT PUSH IMAGES BUILT FROM THIS DOCKERFILE TO ANY PUBLIC REGISTRY.
+#
+# This recipe derives from NVIDIA's HPC SDK "-devel" container, which contains
+# the nvfortran/nvc/nvc++ compilers. The NVIDIA HPC SDK EULA (section 2A(iii)
+# and section 4A) allows redistribution only of the listed runtime
+# components, never of the compilers/SDK themselves. A derived image that keeps
+# the compilers is therefore NOT redistributable. Only this Dockerfile is
+# distributed: users and CI must build it themselves from nvcr.io (which
+# requires accepting the EULA) and keep the result in a private/local cache.
+###############################################################################
+#
+# File role: NVIDIA HPC SDK (nvfortran) ground image for BigDFT/Futile testing.
+# Build arguments: NVHPC_IMAGE, APT_UPGRADE, EXTRA_APT_PACKAGES.
+#
+# Toolchain: nvc/nvc++/nvfortran and the HPC-X OpenMPI shipped with the SDK
+# (mpif90 wraps nvfortran). PATH, LD_LIBRARY_PATH, CPATH and the SDK
+# entrypoint are inherited unchanged from the base image.
+
+# syntax=docker/dockerfile:1
+
+ARG NVHPC_IMAGE=nvcr.io/nvidia/nvhpc:25.9-devel-cuda_multi-ubuntu24.04
+FROM ${NVHPC_IMAGE}
+LABEL maintainer=bigdft-developers@lists.launchpad.net
+LABEL org.bigdft.redistributable="false"
+LABEL org.bigdft.redistribution-note="Contains NVIDIA HPC SDK compilers; EULA forbids redistribution. Never push to a public registry."
+
+ARG APT_UPGRADE=0
+ARG EXTRA_APT_PACKAGES=
+
+ENV SHELL=/bin/bash
+ENV LANG=C.UTF-8
+ENV PYTHON=python3
+
+RUN set -eux; \
+    apt-get update; \
+    if [ "$APT_UPGRADE" = 1 ]; then apt-get upgrade -y; fi; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl wget gpg-agent software-properties-common \
+      autoconf automake bison build-essential cmake doxygen flex \
+      git git-lfs libblas-dev liblapack-dev libpcre2-dev libyaml-dev \
+      libtool pkg-config python3-dev python3-setuptools; \
+    if [ -n "$EXTRA_APT_PACKAGES" ]; then \
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $EXTRA_APT_PACKAGES; \
+    fi; \
+    rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL https://bootstrap.pypa.io/get-pip.py -o /tmp/get-pip.py && \
+    "$PYTHON" /tmp/get-pip.py --break-system-packages && \
+    rm -f /tmp/get-pip.py
