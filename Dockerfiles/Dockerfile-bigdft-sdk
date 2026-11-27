@@ -176,6 +176,8 @@ ARG SDK_APT_PACKAGES=
 ARG SDK_PIP_PACKAGES=
 ARG SDK_PACKAGES
 ARG SDK_CONDITIONS
+# Optional JHBuild build flags, e.g. --force --autogen for an SDK revision.
+ARG SDK_BUILD_ARGS=
 ARG SDK_APT_UPGRADE=1
 
 RUN set -eux; \
@@ -189,7 +191,7 @@ RUN set -eux; \
     if [ -n "$SDK_PIP_PACKAGES" ]; then \
       pip install $SDK_PIP_PACKAGES --break-system-packages --root-user-action ignore; \
     fi; \
-    bigdft-upstream --conditions="$SDK_CONDITIONS" build $SDK_PACKAGES; \
+    bigdft-upstream --conditions="$SDK_CONDITIONS" build $SDK_BUILD_ARGS $SDK_PACKAGES; \
     bigdft-upstream --conditions="$SDK_CONDITIONS" clean --skip=simtk $SDK_PACKAGES
 
 ENV PATH=/opt/upstream/bin:/opt/upstream/local/bin:${PATH}

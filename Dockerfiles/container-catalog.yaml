@@ -376,3 +376,77 @@ images:
       - The bundler writes bigdftvars.sh only if <prefix>/bin exists; flang-futile-upstream.rc creates it because no selected package installs there.
       - Non-root jobs must override BIGDFT_SUITE_CHECKOUTROOT (image default /opt/bigdft/checkoutdir is root-owned).
       - The image carries the complete core-plugins tarball set (593 MB) although only 3 archives are used; a compact CI-SDK could keep just those.
+  - id: gnu-ubuntu24-kokkos522-core-sdk-r1
+    status: published-validated
+    validated_on: '2026-11-23'
+    consumer: BigDFT Suite Kokkos CPU CI
+    codename: ubuntu-system
+    source:
+      suite_remote: https://gitlab.com/luigigenovese/bigdft-suite.git
+      suite_branch: devel
+      suite_commit: 21280915eac504aa63c7f46b3cc5958f609c8e6a
+      validation_suite_commit: 8ba7bc003c3943c899ce121276d2c8dba04ef3b5
+      source_mode: git-archive-copy
+      tarballs_remote: https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
+      tarballs_branch: core-plugins
+      tarballs_commit: dbd9834f5ac04ef3f3caa5a838ee62bf0657d0d6
+    selection:
+      target_flavor: core-dependency-revision
+      inherited_sdk: bigdft/core-sdk:gnu-ubuntu24-r5
+      inherited_sdk_digest: sha256:669262a09473586c8b0ed6dd877a19b7791c5b81ad79b84affbe9def5e5aa352
+      sdk_packages: [kokkosfft]
+      sdk_build_args: '--force --autogen'
+      optional_conditions: [kokkos]
+      platform: {os: 'Ubuntu 24.04', architecture: 'linux/amd64', compiler: 'GCC 13.3.0'}
+      versions: {kokkos: '5.2.2', kokkosfft: '2.0.0'}
+    lineage:
+      full_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-sdk
+        local_tag: bigdft/core-sdk:gnu-ubuntu24-kokkos5.2.2-r1
+        publish_tag: bigdft/core-sdk:gnu-ubuntu24-kokkos5.2.2-r1
+        publication: {status: published, registry_digest: 'sha256:b30537544534b89e295dd6eb7b5b358c60d74d675683cc403921b5e9b357cbbe'}
+    commands:
+      working_directory: BigDFT Suite checkout, with ContainerXP checked out in the sibling directory
+      context: >-
+        SDK_CONTEXT="$(mktemp -d)"; git archive 21280915eac504aa63c7f46b3cc5958f609c8e6a | tar -x -C "$SDK_CONTEXT"
+      sdk: >-
+        docker build --network=host --file ../ContainerXP/Dockerfiles/Dockerfile-bigdft-sdk --target sdk
+        --build-arg BASE_IMAGE=bigdft/core-sdk:gnu-ubuntu24-r5
+        --build-arg CODENAME=ubuntu-system --build-arg BIGDFT_SUITE_SOURCE_MODE=copy
+        --build-arg BIGDFT_RCFILES_DIR=/opt/bigdft/rcfiles-kokkos522
+        --build-arg SDK_APT_UPGRADE=0 --build-arg SDK_PACKAGES=kokkosfft
+        --build-arg SDK_BUILD_ARGS='--force --autogen' --build-arg SDK_CONDITIONS=+kokkos
+        --tag bigdft/core-sdk:gnu-ubuntu24-kokkos5.2.2-r1 "$SDK_CONTEXT"
+      # Run from a clean Suite checkout of source.validation_suite_commit.
+      kokkos_ci: >-
+        docker run --rm --volume "$PWD:/suite" --workdir /suite
+        --env OMP_NUM_THREADS=2 --env OMPI_ALLOW_RUN_AS_ROOT=1
+        --env OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+        --env OMPI_MCA_btl_vader_single_copy_mechanism=none
+        bigdft/core-sdk:gnu-ubuntu24-kokkos5.2.2-r1 python3 -c
+        'import pathlib, subprocess, yaml; subprocess.run(["bash", "-ec", "\n".join(yaml.safe_load(pathlib.Path(".gitlab-ci.yml").read_text())["Kokkos"]["script"])], check=True)'
+      full_suite: >-
+        docker run --rm bigdft/core-sdk:gnu-ubuntu24-kokkos5.2.2-r1 bash -ec
+        'export PYTHON=python3; mkdir /validation; cd /validation;
+        cp /opt/bigdft/sources/rcfiles/ubuntu-system.rc validation.rc;
+        printf "\njobs=4\n" >> validation.rc;
+        python3 /opt/bigdft/sources/Installer.py -y autogen;
+        python3 /opt/bigdft/sources/Installer.py -a no_upstream,kokkos -f /validation/validation.rc -y build spred;
+        source install/bin/bigdftvars.sh;
+        test -x install/bin/bigdft; test -x install/bin/mhgps'
+    validation:
+      - Published tarballs independently retrieved through Git LFS; both SHA-256 checks match the moduleset.
+      - SDK build completed through JHBuild, including Kokkos, FFTW double/float and KokkosFFT.
+      - External adapter consumer built against installed Kokkos 5.2.2/KokkosFFT 2.0.0; all 52 CPU tests passed.
+      - Refreshed bundled Suite sources include the static PSolver backend-link fix (21280915e).
+      - All 18574 installed header/library files match the earlier validated candidate byte-for-byte.
+      - Full Suite BigDFT/SPRED build and install passed through Installer/JHBuild after the static link correction; BigDFT and mhgps executables verified.
+      - Final-image Kokkos CI reproduction passed all 52 C++ tests and all five report documents for each of PS_Basics_ortho and Fock.
+      - Two-rank solver/Fock integration also passed all comparison documents.
+      - CI now rejects failed YAML reports and writes JUnit at its declared artifact path; the guard rejected the real failed pre-correction report.
+      - Single-rank slab energy bound is the sum of the existing analytic-energy and numerical-error bounds; other tolerances are unchanged.
+    update_triggers:
+      - Kokkos, KokkosFFT, FFTW, paired rcfiles, inherited SDK or Suite source changes.
+    retention:
+      keep_full_sdk_locally: true
+      rationale: Preserve old image revisions while validating and publishing this dependency update.
