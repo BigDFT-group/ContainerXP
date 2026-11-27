@@ -155,3 +155,224 @@ images:
       - CUDA toolkit packages are used without CUDA driver or kernel packages.
       - CUDA lib/stubs is permitted for link-time CMake/configure resolution only and is removed from runtime LD_LIBRARY_PATH.
       - NVIDIA OpenCL is exposed through nvidia.icd and requires host driver injection at runtime.
+
+  - id: ubuntu24-ci-ground
+    status: build-pending
+    consumer: Shared GNU/OpenMPI CI base for CUDA-adapter image variants
+    selection:
+      target_flavor: ground-only
+      docker_target: base
+      platform:
+        ubuntu: "24.04"
+        base_image: ubuntu:24.04
+        observed_base_digest: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c538ea
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-ci
+        local_tag: bigdft/ground:ubuntu24-ci
+        publish: false
+    commands:
+      ground: >-
+        docker build --pull --file Dockerfiles/Dockerfile-ground-ci --target base
+        --build-arg BASE_IMAGE=ubuntu:24.04
+        --build-arg EXPECTED_UBUNTU_VERSION=24.04
+        --tag bigdft/ground:ubuntu24-ci .
+    validation:
+      - pending: verify /etc/os-release reports Ubuntu 24.04.
+      - pending: verify GNU, OpenMPI, CMake, Python, and CI test tooling.
+    update_triggers:
+      - Ubuntu 24.04 base digest or CI package-set update.
+      - Changes to Dockerfile-ground-ci or intended CUDA-adapter consumers.
+    retention:
+      keep_ground_locally: true
+      rationale: Reuse one validated OS/toolchain baseline across CUDA-adapter variants.
+    operational_notes:
+      - This ground deliberately contains neither CUDA nor oneAPI; adapter-specific layers add them explicitly.
+      - ubuntu:latest currently resolves to Ubuntu 26.04 and must not be used for this tag.
+
+  - id: ubuntu24-flang20-mpich-ground
+    status: validated-local
+    consumer: BigDFT/Futile testing with LLVM flang (non-GNU Fortran compiler coverage)
+    selection:
+      target_flavor: ground-only
+      platform:
+        ubuntu: "24.04"
+        base_image: ubuntu:24.04
+        observed_base_digest: ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b  # local pull, not re-verified against the registry
+        compilers: gcc/g++ 13 (C/C++), flang-new-20 20.1.2 (Ubuntu 1:20.1.2-0ubuntu1~24.04.3) (Fortran)
+        mpi: MPICH 4.3.2 built from source with FC=flang-new-20, prefix /opt/mpich (ch4 default device; mpi.mod only, no mpi_f08.mod)
+        blas_lapack: apt libblas-dev/liblapack-dev (reference, C ABI)
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-flang-ubuntu
+        local_tag: bigdft/ground:flang20-local
+        local_image_id: sha256:f7091e5f532a  # local only
+        publish: false
+        publication:
+          status: local, not yet published
+          license_note: LLVM is Apache-2.0 with LLVM exception and MPICH is BSD-like, so this image may be published later.
+          registry_digest: null  # pending; no push performed
+    commands:
+      ground: >-
+        docker build --file Dockerfiles/Dockerfile-ground-flang-ubuntu
+        --build-arg UBUNTU_VERSION=24.04 --build-arg LLVM_VERSION=20 --build-arg MPICH_VERSION=4.3.2
+        --tag bigdft/ground:flang20-local Dockerfiles
+      futile_validation: >-
+        (as non-root: --user $(id -u):$(id -g) -e HOME=/tmp; jhbuild refuses root)
+        python3 ./Installer.py -y autogen futile; cd futile; mkdir b; cd b;
+        ../configure FC=mpif90 FCFLAGS='-O2 -g'; make -j8;
+        cd tests/flib; make check-local FCFLAGS='-O2 -g -I<builddir>/wrappers/mpi'
+    validation:
+      - Build time 474 s (cold apt + MPICH build, 22 cores); image size 2.07 GB.
+      - Source used for validation is suite branch long-double-inc at fd73ea242a127838c0bfec47c398a06442813794.
+      - "Futile configure: 'checking for the Futile f_long_double kind... c_long_double' (flang-20 x86_64: c_long_double=10, no real(16))."
+      - Futile make -j8 succeeded.
+      - "tests/flib make check-local: fails without -I<builddir>/wrappers/mpi (wrapper_mpi.mod not found, Makefile.am lacks the include); passes (exit 0) with it."
+      - "Per-test: character_buffers_check, subptr_edges, subptr_remap, subptr_check, memcpy_check, character_codes_check, size_inquiries, maxdiff_check, aligned_allocator_check, shared_allocation_check, alignment_check, f_precisions_examples, size_contracts, check_allocation_fallback.py: all PASS."
+      - MPI smoke test with use mpi and mpiexec -n 2 passed. use mpi_f08 is unavailable because MPICH's configure did not build the F08 bindings with flang-20.
+    update_triggers:
+      - Ubuntu 24.04 base digest, flang-20 package, or MPICH version update.
+      - Changes to Dockerfile-ground-flang-ubuntu.
+    retention:
+      keep_ground_locally: true
+      rationale: Base for a future Futile/BigDFT flang SDK and CI image.
+    operational_notes:
+      - flang-20 does not depend on binutils/libc6-dev; without them linking fails with "Executable ld doesn't exist".
+      - Ubuntu's libopenmpi-dev Fortran modules are gfortran-built and unusable from flang; hence MPI is built from source.
+      - "MPICH was chosen over OpenMPI because one configure builds the C and Fortran bindings from the same tree, it has a long record of support for the LLVM flang compilers, and it adds a second MPI implementation next to the GNU/OpenMPI grounds."
+      - Ground images do not need a codename/rcfile pair. An SDK built on top would need <name>-upstream.rc plus <name>.rc in the BigDFT suite.
+
+  - id: nvhpc25.9-ubuntu24-ground
+    status: validated-local
+    consumer: BigDFT/Futile testing with NVIDIA nvfortran (non-GNU Fortran compiler coverage)
+    redistribution: never-publish
+    redistribution_reason: >-
+      Derived from NVIDIA HPC SDK -devel image containing the compilers. The NVIDIA HPC SDK EULA
+      (section 2A(iii), section 4A) permits redistribution only of listed runtime components, so a derived -devel image with
+      compilers is not redistributable. Only the Dockerfile is distributed. Users and CI build it from nvcr.io after accepting the EULA.
+    selection:
+      target_flavor: ground-only
+      platform:
+        ubuntu: "24.04"
+        base_image: nvcr.io/nvidia/nvhpc:25.9-devel-cuda_multi-ubuntu24.04
+        observed_base_digest: nvcr.io/nvidia/nvhpc@sha256:5d818443203b218844fc489961d76d349e42ee1bc44009b402b07be0111af103  # local pull
+        compilers: nvc/nvc++/nvfortran 25.9-0
+        mpi: HPC-X 2.24 OpenMPI shipped in the SDK (comm_libs/mpi/bin/mpif90 wraps nvfortran)
+        blas_lapack: apt libblas-dev/liblapack-dev (reference); SDK also ships its own BLAS/LAPACK under compilers/lib
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-nvhpc-ubuntu
+        local_tag: bigdft/ground:nvhpc25.9-local
+        local_image_id: sha256:9e367b518b30  # local only
+        publish: false
+        publication:
+          status: Dockerfile only, never publish
+          registry_digest: null  # must stay null; pushing is forbidden by the EULA
+    commands:
+      ground: >-
+        docker build --file Dockerfiles/Dockerfile-ground-nvhpc-ubuntu
+        --build-arg NVHPC_IMAGE=nvcr.io/nvidia/nvhpc:25.9-devel-cuda_multi-ubuntu24.04
+        --tag bigdft/ground:nvhpc25.9-local Dockerfiles
+      futile_validation: >-
+        (as non-root: --user $(id -u):$(id -g) -e HOME=/tmp)
+        python3 ./Installer.py -y autogen futile; cd futile; mkdir b; cd b;
+        ../configure FC=mpif90 FCFLAGS='-O2 -g'; make -j8;
+        cd tests/flib; make check-local FCFLAGS='-O2 -g -I<builddir>/wrappers/mpi'
+    validation:
+      - Build time 66-81 s on top of the pulled base image; image size 32.6 GB (base 32.1 GB).
+      - Source used for validation is suite branch long-double-inc at fd73ea242a127838c0bfec47c398a06442813794.
+      - "Futile configure: 'checking for the Futile f_long_double kind... alias' with a warning that there is neither a distinct C long double nor a quadruple kind (nvfortran 25.9: c_long_double == c_double, no real(16))."
+      - Futile make -j8 succeeded (about 19-27 min with nvfortran -O2 -g).
+      - "tests/flib make check-local: exit 2 even with -I<builddir>/wrappers/mpi, stopped by the nvfortran ICE in character_buffers_check (known compiler bug, futile not modified)."
+      - "Per-test (with -I<builddir>/wrappers/mpi): PASS for subptr_remap, character_codes_check, size_inquiries, maxdiff_check, aligned_allocator_check, shared_allocation_check, alignment_check, f_precisions_examples, size_contracts, check_allocation_fallback.py."
+      - "BUILD-FAIL character_buffers_check and subptr_edges: 'NVFORTRAN-S-0000-Internal compiler error. size_of: attempt to size assumed size character' then fort2 SIGSEGV."
+      - "FAIL memcpy_check ('missing ERR_INVALID_COPY') and subptr_check ('missing subpointer validation error'): known nvfortran is_contiguous bug."
+      - "Without the wrappers/mpi -I, subptr_remap also fails to build (NVFORTRAN-F-0004 Unable to open MODULE file wrapper_mpi.mod)."
+    update_triggers:
+      - New NVIDIA HPC SDK release or base-image digest change.
+      - Changes to Dockerfile-ground-nvhpc-ubuntu.
+    retention:
+      keep_ground_locally: true
+      rationale: Local/private CI cache only.
+    operational_notes:
+      - The base image sets PATH/LD_LIBRARY_PATH/CPATH and its own entrypoint, and the recipe keeps them unchanged.
+      - Ground images do not need a codename/rcfile pair. An SDK step would need <name>-upstream.rc plus <name>.rc in the BigDFT suite, with rcfiles/leonardo_nvhpc.rc as a starting point.
+
+  - id: ubuntu24-flang20-mpich-futile-sdk
+    status: validated-local
+    consumer: Futile standalone CI with LLVM flang (non-GNU Fortran compiler coverage)
+    codename: flang-futile
+    source:
+      suite_remote: local worktree (BigDFT-ld-inc), not yet pushed
+      suite_branch: flang-futile-sdk
+      suite_commit: 5022c6b78  # local only; parent 245f5c896 (long-double-inc)
+      source_mode: copy  # build context = `git archive 5022c6b78`; no network fetch of suite sources
+      tarballs_remote: https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
+      tarballs_branch: core-plugins
+    selection:
+      target_flavor: futile-only
+      sdk_packages:
+        - cython29   # Cython 0.29.37; PyYAML 6.0.2 snapshot ships _yaml.pyx without _yaml.c
+        - PyYAML     # 6.0.2 with libyaml C extension (__with_libyaml__ True); pulls libyaml 0.2.5
+      sdk_conditions: "+testing"  # no-op; jhbuild rejects an empty --conditions= value
+      sdk_apt_packages: []
+      sdk_pip_packages: []
+      platform:
+        ubuntu: "24.04"
+        python: "3.12.3"
+        compilers: gcc 13 (C/C++), flang-new-20 20.1.2 (Fortran)
+        mpi: MPICH 4.3.2 built with flang-new-20, prefix /opt/mpich
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-flang-ubuntu
+        dockerfile_commit: fb61c6e
+        local_tag: bigdft/ground:flang20-local
+        local_image_id: sha256:178ce8057164ad992648252a759e28f727a7bcbce3cb0ebc561775bddc9b34bc  # local only; rebuilt without python3-yaml
+        publish: false
+      full_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-sdk
+        dockerfile_commit: fb61c6e  # unmodified
+        local_tag: bigdft/sdk:flang20-futile-local
+        local_image_id: sha256:7f519eb1144de55999ab078c823f3ba18436c0033842ca6d20291b7f1559de67  # local only
+        publish: false
+        publication:
+          status: local, not published
+          registry_digest: null  # no push performed
+    commands:
+      ground: >-
+        docker build --file Dockerfiles/Dockerfile-ground-flang-ubuntu
+        --tag bigdft/ground:flang20-local <empty-context>
+      full_sdk: >-
+        git -C <suite> archive 5022c6b78 | tar -x -C <ctx>;
+        docker build --no-cache --file Dockerfiles/Dockerfile-bigdft-sdk
+        --build-arg BASE_IMAGE=bigdft/ground:flang20-local
+        --build-arg CODENAME=flang-futile
+        --build-arg BIGDFT_SUITE_SOURCE_MODE=copy
+        --build-arg SDK_PACKAGES='cython29 PyYAML'
+        --build-arg SDK_CONDITIONS='+testing'
+        --build-arg SDK_APT_UPGRADE=0
+        --tag bigdft/sdk:flang20-futile-local <ctx>
+      futile_validation: >-
+        docker run --rm --network none --user $(id -u):$(id -g) -e HOME=/tmp
+        -e BIGDFT_SUITE_CHECKOUTROOT=/tmp/work/checkout ...;
+        source /opt/upstream/bin/bigdftvars.sh; cp -a <suite> /tmp/work/suite;
+        python3 ./Installer.py -y autogen futile;
+        python3 /tmp/work/suite/Installer.py -y -f /opt/bigdft/sources/rcfiles/flang-futile.rc build futile;
+        cd futile/tests/flib; make check-local
+    validation:
+      - SDK build 127 s with --no-cache on the SDK stages (includes the LFS tarball clone); image size 3.45 GB (ground 2.07 GB; tarball cache 593 MB, sources 335 MB, /opt/upstream 25 MB).
+      - /opt/upstream/bin/bigdftvars.sh present; after sourcing, yaml 6.0.2 from /opt/upstream/local/lib/python3.12/dist-packages/yaml, __with_libyaml__ True.
+      - Installer.py autogen futile and build futile (flang-futile.rc, mpif90 -> flang-new-20) succeeded as non-root.
+      - "tests/flib make check-local: 14/14 PASS (character_buffers_check, subptr_edges, subptr_remap, subptr_check, memcpy_check, character_codes_check, size_inquiries, maxdiff_check, aligned_allocator_check, shared_allocation_check, check_allocation_fallback.py, alignment_check, f_precisions_examples, size_contracts)."
+    update_triggers:
+      - Any edit to flang-futile.rc, flang-futile-upstream.rc, lowlevel.modules (libyaml/cython29/PyYAML), or the Suite source commit.
+      - Rebuild of bigdft/ground:flang20-local (Ubuntu, flang-20, MPICH update).
+      - Changes to Dockerfile-bigdft-sdk.
+    retention:
+      keep_ground_locally: true
+      keep_full_sdk_locally: true
+    operational_notes:
+      - PyYAML comes from the moduleset, not apt; python3-yaml is deliberately absent from the ground.
+      - The bundler writes bigdftvars.sh only if <prefix>/bin exists; flang-futile-upstream.rc creates it because no selected package installs there.
+      - Non-root jobs must override BIGDFT_SUITE_CHECKOUTROOT (image default /opt/bigdft/checkoutdir is root-owned).
+      - The image carries the complete core-plugins tarball set (593 MB) although only 3 archives are used; a compact CI-SDK could keep just those.
