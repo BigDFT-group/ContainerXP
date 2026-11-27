@@ -28,7 +28,25 @@ Top-level `Dockerfiles/` keeps only:
 
 ## Dockerfile-ground Flavours
 
-`Dockerfile-ground` is now the single source for ground image profiles.
+`Dockerfile-ground` remains the source for feature-rich ground profiles.
+
+For the lighter CI-only GNU/OpenMPI baseline, use
+`Dockerfile-ground-ci`. Its `base` target is pinned to Ubuntu 24.04 by
+default and verifies the base image release before installing packages:
+
+```bash
+docker build \
+  --file Dockerfiles/Dockerfile-ground-ci \
+  --target base \
+  --build-arg BASE_IMAGE=ubuntu:24.04 \
+  --build-arg EXPECTED_UBUNTU_VERSION=24.04 \
+  --tag bigdft/ground:ubuntu24-ci \
+  .
+```
+
+Do not substitute `ubuntu:latest` unless it has first been inspected and is
+known to be Ubuntu 24.04; the version guard intentionally rejects any other
+release.
 
 ### Canonical flavour names
 

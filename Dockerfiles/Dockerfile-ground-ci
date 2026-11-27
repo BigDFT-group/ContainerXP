@@ -1,29 +1,45 @@
 # syntax=docker/dockerfile:1
-# Reusable Futile build-and-test image for Latest Ubuntu
+# Reusable BigDFT/Futile build-and-test ground image.
+# Keep the Ubuntu release explicit: ubuntu:latest is mutable and must not be
+# used for an image tagged as ubuntu24.
 
-FROM ubuntu:latest AS base
-LABEL org.opencontainers.image.title="BigDFT Ubuntu latest CI ground"
+ARG BASE_IMAGE=ubuntu:24.04
+ARG EXPECTED_UBUNTU_VERSION=24.04
+
+FROM ${BASE_IMAGE} AS base
+
+ARG BASE_IMAGE
+ARG EXPECTED_UBUNTU_VERSION
+
+LABEL org.opencontainers.image.title="BigDFT Ubuntu 24.04 CI ground" \
+      org.opencontainers.image.base.name="${BASE_IMAGE}"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     OMPI_MCA_btl_vader_single_copy_mechanism=none \
     PIPX_BIN_DIR=/usr/local/bin \
     PIPX_HOME=/opt/pipx
 
+RUN set -eux; \
+    . /etc/os-release; \
+    test "$ID" = ubuntu; \
+    test "$VERSION_ID" = "$EXPECTED_UBUNTU_VERSION"
+
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      autoconf automake libtool make pkg-config bzip2 patch \
+      ca-certificates curl gnupg \
+      autoconf automake bison flex libtool make cmake pkg-config bzip2 patch \
       gcc g++ gfortran \
       libopenmpi-dev \
-      libblas-dev liblapack-dev libyaml-dev \
-      git wget openssh-client \
+      libblas-dev liblapack-dev libpcre2-dev libyaml-dev \
+      git git-lfs wget openssh-client \
       python3 python3-dev python3-pip python3-pytest python3-numpy \
-      python3-yaml cython3 pipx \
+      python3-setuptools python3-yaml cython3 pipx \
  && pipx install nbval --include-deps \
  && rm -rf /var/lib/apt/lists/*
 
 # OpenCL and BigDFT Installer/JHBuild prerequisites.  The suite OpenCL CI job
 # uses this target without the much larger CUDA toolchain.
-# Build with: docker build --target opencl -t bigdft/ground:ubuntu-latest-ci-opencl .
+# Build with: docker build --target opencl -t bigdft/ground:ubuntu24-ci-opencl .
 FROM base AS opencl
 
 RUN apt-get update \
@@ -34,7 +50,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # CUDA extends the OpenCL layer so registries can reuse the shared CI layers.
-# Build with: docker build --target cuda -t bigdft/ground:ubuntu-latest-ci-cuda .
+# Build with: docker build --target cuda -t bigdft/ground:ubuntu24-ci-cuda .
 FROM opencl AS cuda
 
 RUN apt-get update \
@@ -42,7 +58,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Futile's Debian package job enables CUDA and OpenCL in debian/rules.
-# Build with: docker build --target debian -t bigdft/ground:ubuntu-latest-ci-debian .
+# Build with: docker build --target debian -t bigdft/ground:ubuntu24-ci-debian .
 FROM cuda AS debian
 
 RUN apt-get update \
