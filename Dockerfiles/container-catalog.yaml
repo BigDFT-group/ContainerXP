@@ -299,13 +299,14 @@ images:
       - Ground images do not need a codename/rcfile pair. An SDK step would need <name>-upstream.rc plus <name>.rc in the BigDFT suite, with rcfiles/leonardo_nvhpc.rc as a starting point.
 
   - id: ubuntu24-flang20-mpich-futile-sdk
-    status: validated-local
+    status: published-validated
+    validated_on: '2026-11-26'
     consumer: Futile standalone CI with LLVM flang (non-GNU Fortran compiler coverage)
     codename: flang-futile
     source:
-      suite_remote: local worktree (BigDFT-ld-inc), not yet pushed
-      suite_branch: flang-futile-sdk
-      suite_commit: 5022c6b78  # local only; parent 245f5c896 (long-double-inc)
+      suite_remote: https://gitlab.com/luigigenovese/bigdft-suite.git
+      suite_branch: futile-packaging-flang  # l_sim/bigdft-suite!445; rcfiles from flang-futile-sdk
+      suite_commit: 5022c6b780aaf5ae5840d58649655df485e5d021  # parent 245f5c896 (long-double-inc)
       source_mode: copy  # build context = `git archive 5022c6b78`; no network fetch of suite sources
       tarballs_remote: https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
       tarballs_branch: core-plugins
@@ -333,11 +334,13 @@ images:
         dockerfile: Dockerfiles/Dockerfile-bigdft-sdk
         dockerfile_commit: fb61c6e  # unmodified
         local_tag: bigdft/sdk:flang20-futile-local
-        local_image_id: sha256:7f519eb1144de55999ab078c823f3ba18436c0033842ca6d20291b7f1559de67  # local only
-        publish: false
+        local_image_id: sha256:7f519eb1144de55999ab078c823f3ba18436c0033842ca6d20291b7f1559de67
+        publish: true
+        publish_tag: bigdft/sdk:flang20-futile-r1
         publication:
-          status: local, not published
-          registry_digest: null  # no push performed
+          status: published
+          published_on: '2026-12-03'
+          registry_digest: 'sha256:261fde49af28c501b705381b24fa61398354bbecd338a6672ab8a47c6f6f0de7'
     commands:
       ground: >-
         docker build --file Dockerfiles/Dockerfile-ground-flang-ubuntu
