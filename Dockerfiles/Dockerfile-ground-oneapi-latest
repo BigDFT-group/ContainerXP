@@ -53,6 +53,12 @@ RUN set -eux; \
     packages="autoconf automake bison build-essential cmake doxygen flex git git-lfs libblas-dev liblapack-dev libopenmpi-dev libpcre2-dev libtool libze-dev ocl-icd-opencl-dev pocl-opencl-icd clinfo pkg-config python3-dev python3-setuptools g++ ${ONEAPI_PACKAGES}"; \
     apt-get update && apt-get upgrade -y; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $packages $EXTRA_APT_PACKAGES; \
+    # icx/icpx use the newest GCC installation for the C++ headers; gfortran can pull a
+    # newer GCC than g++ (gfortran-16 vs g++-15 on Ubuntu 26.04): install its g++ too.
+    gcc_newest="$(ls /usr/lib/gcc/x86_64-linux-gnu | sort -V | tail -1)"; \
+    if [ ! -d "/usr/include/c++/$gcc_newest" ]; then \
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "g++-$gcc_newest"; \
+    fi; \
     rm -f /etc/apt/apt.conf.d/99force-ipv6; \
     rm -rf /var/lib/apt/lists/*
 
@@ -78,7 +84,7 @@ RUN printf '%s\n' \
       '#!/usr/bin/env bash' \
       'had_nounset=0' \
       'case "$-" in *u*) had_nounset=1; set +u ;; esac' \
-      'source /opt/intel/oneapi/setvars.sh' \
+      '[ "${SETVARS_COMPLETED:-}" = 1 ] || source /opt/intel/oneapi/setvars.sh' \
       '[ "$had_nounset" -eq 0 ] || set -u' \
       > /etc/bigdft-toolchain-init.sh && \
     chmod +x /etc/bigdft-toolchain-init.sh
