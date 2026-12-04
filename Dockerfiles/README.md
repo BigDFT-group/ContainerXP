@@ -2,6 +2,18 @@
 
 This directory has been split to keep active recipes at top level and archive older recipes under `legacy/`.
 
+## Current recipes (oneAPI 2026.1, Ubuntu 24.04/26.04, CUDA 12.8/13.3)
+
+- `Dockerfile-ground-oneapi-latest`: ground image (oneAPI, Intel MPI, MKL, CUDA, OpenCL/POCL);
+  build arguments `UBUNTU_VERSION`, `ONEAPI_PACKAGES`, `CUDA_TOOLKIT`, `EXTRA_APT_PACKAGES`, `FORCE_IPV6`.
+- `Dockerfile-bigdft-sdk`: full SDK on a ground (`CODENAME`, `SDK_PACKAGES`, `SDK_CONDITIONS`,
+  `SDK_KOKKOS_CUDA_ARCH`, `BIGDFT_SUITE_SOURCE_MODE=git|copy`); it pairs `${CODENAME}.rc` with
+  `${CODENAME}-upstream.rc`.
+- `Dockerfile-bigdft-ci-sdk`: lean CI SDK derived from a full SDK.
+
+The exact commands of each validated image are in `container-catalog.yaml`. The sections below
+document the older `Dockerfile-bigdft` (oneAPI 2025.x) model.
+
 ## Top-Level Policy
 
 Top-level `Dockerfiles/` keeps only:
@@ -115,7 +127,7 @@ Use these to specialize a flavour without creating a new Dockerfile.
 --build-arg INTEL_DOWNLOAD_SHA=5c0778a5-6bf6-4286-a1b0-db6ea9dd899c
 ```
 
-## Dockerfile-bigdft Stage Cascade (current oneapi-25.2 model)
+## Dockerfile-bigdft Stage Cascade (legacy oneapi-25.2 model)
 
 `Dockerfile-bigdft` implements this multi-stage dependency pattern.
 
@@ -176,10 +188,10 @@ Stage list in build order:
 - upstream rcfile: `${CODENAME}-upstream.rc`
 - build rcfile: `${CODENAME}.rc`
 
-Release/codename mapping source of truth:
-
-- [release-matrix.yaml](/ContainerXP/Dockerfiles/release-matrix.yaml)
-- This file is intended to be consumed by CI to build and test each release flavour.
+Release/codename mapping: the source of truth for the current images is
+[container-catalog.yaml](container-catalog.yaml) (status, lineage ground -> full SDK -> CI SDK,
+exact build commands, validation). [release-matrix.yaml](release-matrix.yaml) describes the
+older `Dockerfile-bigdft` releases only.
 
 Examples:
 
