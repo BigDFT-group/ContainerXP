@@ -194,7 +194,7 @@ images:
       - ubuntu:latest currently resolves to Ubuntu 26.04 and must not be used for this tag.
 
   - id: ubuntu24-ci-opencl-pocl
-    status: build-pending
+    status: published
     consumer: BigDFT Suite OpenCL CI job, running OpenCL tests on the CPU (POCL) in addition to the build
     selection:
       target_flavor: ground-only
@@ -208,8 +208,8 @@ images:
         local_tag: bigdft/ground:ubuntu24-ci-opencl-pocl
         publish_tag: bigdft/ground:ubuntu24-ci-opencl-pocl
         publication:
-          status: pending
-          registry_digest: null
+          status: published
+          registry_digest: sha256:0877d5e11190979418f3980ef9374ac8969a0269731f7ea1093d90e8d323d854
     commands:
       ground: >-
         docker build --pull --file Dockerfiles/Dockerfile-ground-ci --target opencl-pocl
@@ -217,8 +217,8 @@ images:
         --build-arg EXPECTED_UBUNTU_VERSION=24.04
         --tag bigdft/ground:ubuntu24-ci-opencl-pocl .
     validation:
-      - pending: clinfo lists the Portable Computing Language platform with a CPU device.
-      - pending: the Suite builds with rcfiles/ubuntu_OCL.rc and an OpenCL test (accel OCLCPU) passes.
+      - clinfo lists the Portable Computing Language platform with a CPU device (Ubuntu 24.04.5).
+      - The BigDFT Suite OpenCL CI job commands (rcfiles/ubuntu_OCL.rc) build in it; cubic OCL (8.4e-9) and H-HF-OCL (5.6e-15) pass.
     update_triggers:
       - Changes to the base or opencl stages of Dockerfile-ground-ci, or to the POCL package.
     retention:
