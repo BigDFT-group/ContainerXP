@@ -112,6 +112,8 @@ RUN install-lines /usr/local/lib/bigdft-source-toolchain.sh \
     'source_bigdft_toolchain() {' \
     '  [ -n "${BIGDFT_TOOLCHAIN_INIT:-}" ] || return 0' \
     '  [ -f "$BIGDFT_TOOLCHAIN_INIT" ] || { echo "Missing toolchain init: $BIGDFT_TOOLCHAIN_INIT" >&2; return 1; }' \
+    '  # The entrypoint has already run oneAPI setvars.sh; a second call returns 3.' \
+    '  [ "${SETVARS_COMPLETED:-}" = 1 ] && return 0' \
     '  had_nounset=0' \
     '  case "$-" in *u*) had_nounset=1; set +u ;; esac' \
     '  source "$BIGDFT_TOOLCHAIN_INIT"' \
