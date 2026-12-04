@@ -49,6 +49,14 @@ RUN apt-get update \
       ocl-icd-opencl-dev \
  && rm -rf /var/lib/apt/lists/*
 
+# OpenCL with a CPU runtime (POCL), so that CI jobs can run OpenCL tests without a GPU.
+# Build with: docker build --target opencl-pocl -t bigdft/ground:ubuntu24-ci-opencl-pocl .
+FROM opencl AS opencl-pocl
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends pocl-opencl-icd clinfo \
+ && rm -rf /var/lib/apt/lists/*
+
 # CUDA extends the OpenCL layer so registries can reuse the shared CI layers.
 # Build with: docker build --target cuda -t bigdft/ground:ubuntu24-ci-cuda .
 FROM opencl AS cuda

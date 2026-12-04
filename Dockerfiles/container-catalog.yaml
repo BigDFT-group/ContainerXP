@@ -193,6 +193,41 @@ images:
       - This ground deliberately contains neither CUDA nor oneAPI; adapter-specific layers add them explicitly.
       - ubuntu:latest currently resolves to Ubuntu 26.04 and must not be used for this tag.
 
+  - id: ubuntu24-ci-opencl-pocl
+    status: build-pending
+    consumer: BigDFT Suite OpenCL CI job, running OpenCL tests on the CPU (POCL) in addition to the build
+    selection:
+      target_flavor: ground-only
+      docker_target: opencl-pocl
+      platform:
+        ubuntu: "24.04"
+        base_image: ubuntu:24.04
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-ci
+        local_tag: bigdft/ground:ubuntu24-ci-opencl-pocl
+        publish_tag: bigdft/ground:ubuntu24-ci-opencl-pocl
+        publication:
+          status: pending
+          registry_digest: null
+    commands:
+      ground: >-
+        docker build --pull --file Dockerfiles/Dockerfile-ground-ci --target opencl-pocl
+        --build-arg BASE_IMAGE=ubuntu:24.04
+        --build-arg EXPECTED_UBUNTU_VERSION=24.04
+        --tag bigdft/ground:ubuntu24-ci-opencl-pocl .
+    validation:
+      - pending: clinfo lists the Portable Computing Language platform with a CPU device.
+      - pending: the Suite builds with rcfiles/ubuntu_OCL.rc and an OpenCL test (accel OCLCPU) passes.
+    update_triggers:
+      - Changes to the base or opencl stages of Dockerfile-ground-ci, or to the POCL package.
+    retention:
+      keep_ground_locally: true
+      rationale: Same layers as bigdft/ground:ubuntu24-ci-opencl plus the POCL CPU runtime.
+    operational_notes:
+      - Without an OpenCL runtime, bigdft/ground:ubuntu24-ci-opencl has no OpenCL device; this variant adds POCL for CPU-only runners.
+      - GPU OpenCL tests need a GPU runner and the vendor ICD (e.g. NVIDIA through the container runtime).
+
   - id: ubuntu24-flang20-mpich-ground
     status: validated-local
     consumer: BigDFT/Futile testing with LLVM flang (non-GNU Fortran compiler coverage)
