@@ -3,6 +3,68 @@ description: >
   Operational provenance ledger for maintained ContainerXP image chains.
   This complements release-matrix.yaml, which remains a legacy/planning matrix.
 
+procedures:
+  lean_ci_sdk:
+    purpose: >-
+      CI jobs pull images onto shared runners whose Docker storage is limited. A CI image must
+      carry only what the job needs: never publish a full SDK (build trees, upstream source
+      checkouts, the ~600 MB tarball cache) as a CI image.
+    steps:
+      - "ground: build the OS/toolchain image (compilers, MPI, CUDA/oneAPI, OpenCL runtime). Keep it locally; publish it only if a job uses it directly."
+      - "full SDK: Dockerfile-bigdft-sdk on that ground with CODENAME (pair <codename>.rc / <codename>-upstream.rc), SDK_PACKAGES and SDK_CONDITIONS; record the Suite commit (BIGDFT_SUITE_SOURCE_MODE=copy from a git archive). Keep it locally; it is the payload source and the place to debug."
+      - "CI SDK: Dockerfile-bigdft-ci-sdk --build-arg SDK_IMAGE=<full SDK> --build-arg BASE_IMAGE=<the same ground> --build-arg CODENAME=<codename> [--build-arg SDK_KOKKOS_CUDA_ARCH=...]. Its payload stage copies /opt/upstream, the Suite sources without .git, the rcfiles, the helper scripts and entrypoint, and the single NTPoly tarball the Suite still fetches; the final stage starts again from the ground, so no SDK layer is inherited."
+      - "validate in the CI SDK itself (not in the full SDK): run the CI job script of the consuming project, build and tests, as a local container, and record times and results in validation."
+      - "publish the CI SDK only (tag bigdft/core-ci-sdk:<flavour>-rN), record registry_digest, then point the CI job at the tag in a merge request."
+    rules:
+      - The CI SDK must be assembled on the same ground image that built its full SDK (ABI of compilers, MPI and system libraries).
+      - Bump -rN for any change of payload; never retag a published digest.
+      - A job that only needs a toolchain (no prebuilt upstream packages) uses a ground image, not an SDK.
+
+ci_flavours:
+  # Images used by CI jobs (l_sim/bigdft-suite .gitlab-ci.yml and futile/.gitlab-ci*.yml), 2026-12-05.
+  # compressed: registry size of the tag in use.
+  - jobs: [oneapi26-cuda]
+    image: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu26-cuda13.3-lean
+    kind: lean CI SDK
+    compressed: 4.96 GB
+    plan: replace by the SIRIUS-enabled lean CI SDK (same chain, oneapi-cuda-sirius rcfiles) so that sirius-cpu can reuse the build
+  - jobs: [sirius-cpu, sirius-gpu]  # l_sim/bigdft-suite!447, gated by RUN_SIRIUS_TESTS
+    image: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-r1
+    kind: lean CI SDK
+    plan: full SDK bigdft/core-sdk:oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-r1 in progress
+  - jobs: [OpenCL]
+    image: bigdft/core-ci-sdk:ubuntu24-ocl-pocl-r2
+    kind: lean CI SDK
+    compressed: 0.69 GB (full SDK bigdft/sdk:ubuntu24-ocl-pocl-r1 was 1.53 GB)
+    plan: in use from l_sim/bigdft-suite!450 (commit 5114dffe2)
+  - jobs: [Kokkos]
+    image: bigdft/core-sdk:gnu-ubuntu24-kokkos5.2.2-r1
+    kind: full SDK
+    compressed: 4.41 GB
+    plan: lean CI SDK; needs the ground of the inherited bigdft/core-sdk:gnu-ubuntu24-r5 chain
+  - jobs: [futile flang]
+    image: bigdft/sdk:flang20-futile-r1
+    kind: full SDK
+    compressed: 1.43 GB
+    plan: switch futile/.gitlab-ci.yml to bigdft/core-ci-sdk:flang20-futile-r2 (0.66 GB, published, validated)
+  - jobs: [Basic, Sphinx, bigdft-* check jobs, coverage]
+    image: bigdft/sdk:latest
+    kind: legacy SDK, not in this catalog
+    compressed: 4.94 GB (last pushed 2021-12-05)
+    plan: to be reviewed; a ground-based image may suffice since these jobs build their upstream packages
+  - jobs: [futile serial/parallel/dynamic/coverage, liborbs documentation]
+    image: bigdft/ground:ubuntu24-ci
+    kind: ground
+    compressed: 0.41 GB
+  - jobs: [futile cuda-opencl]
+    image: bigdft/ground:ubuntu24-ci-cuda
+    kind: ground
+    compressed: 3.00 GB
+  - jobs: [futile debian]
+    image: bigdft/ground:ubuntu24-ci-debian
+    kind: ground
+    compressed: 3.00 GB (same size as ubuntu24-ci-cuda; check whether it needs CUDA)
+
 images:
   - id: oneapi-2026.1-ubuntu26-cuda13.3-turing75-core-ci
     status: validated-publication-pending
@@ -482,6 +544,92 @@ images:
       - The bundler writes bigdftvars.sh only if <prefix>/bin exists; flang-futile-upstream.rc creates it because no selected package installs there.
       - Non-root jobs must override BIGDFT_SUITE_CHECKOUTROOT (image default /opt/bigdft/checkoutdir is root-owned).
       - The image carries the complete core-plugins tarball set (593 MB) although only 3 archives are used; a compact CI-SDK could keep just those.
+  - id: ubuntu24-ocl-pocl-ci-sdk-r2
+    status: published-validated
+    validated_on: '2026-12-05'
+    consumer: BigDFT Suite OpenCL CI job (l_sim/bigdft-suite!450)
+    codename: ubuntu-ocl
+    procedure: lean_ci_sdk
+    lineage:
+      ground: bigdft/ground:ubuntu24-ci-opencl-pocl  # sha256:d1dca00c9c29926efa7c690361cb9fc82445f10a703388b2931912997dd0326c
+      full_sdk: bigdft/sdk:ubuntu24-ocl-pocl-r1      # sha256:38bdc853718883981da6f46665aa8497ad591513c147e6a404e95d7e464d8c71 (entry ubuntu24-ocl-pocl-sdk-r1)
+      ci_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-ci-sdk
+        publish_tag: bigdft/core-ci-sdk:ubuntu24-ocl-pocl-r2
+        publication:
+          status: published
+          published_on: '2026-12-05'
+          registry_digest: sha256:b11f43dd0add3c7a2f49ce77392e0bbcffbc909298332bae89ea7e125fd41cce
+          compressed_size: 0.69 GB
+    commands:
+      ci_sdk: >-
+        docker build --file Dockerfiles/Dockerfile-bigdft-ci-sdk
+        --build-arg SDK_IMAGE=bigdft/sdk:ubuntu24-ocl-pocl-r1
+        --build-arg BASE_IMAGE=bigdft/ground:ubuntu24-ci-opencl-pocl
+        --build-arg CODENAME=ubuntu-ocl
+        --tag bigdft/core-ci-sdk:ubuntu24-ocl-pocl-r2 <empty-context>
+    validation:
+      - "Build 53 s. The OpenCL job script of l_sim/bigdft-suite at 6c2eeb951 run in the image: Suite build (10 modules) 464 s; cubic OCL 8.4e-9 and H-HF-OCL 5.6e-15 pass (OCL charge tolerance 5e-11); dist and dpkg-buildpackage succeed; 513 s in total."
+    operational_notes:
+      - Supersedes bigdft/sdk:ubuntu24-ocl-pocl-r1 as CI image; keep r1 locally as the payload source.
+
+  - id: flang20-futile-ci-sdk-r2
+    status: published-validated
+    validated_on: '2026-12-05'
+    consumer: Futile CI job "flang" (futile/.gitlab-ci.yml), LLVM flang coverage
+    codename: flang-futile
+    procedure: lean_ci_sdk
+    source:
+      suite_commit: 5022c6b780aaf5ae5840d58649655df485e5d021  # as for ubuntu24-flang20-mpich-futile-sdk
+      source_mode: copy
+      tarballs_branch: core-plugins
+      validation_futile_commit: lsim/devel at the time of validation (futile/ subtree)
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-flang-ubuntu
+        local_tag: bigdft/ground:flang20-r2
+        local_image_id: sha256:ad7a82cf3a4300db83e71c0742a0097c5963f7a31f319c0a8c552e30de21c963
+        base: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+        publish: false
+        note: rebuilt because bigdft/ground:flang20-local (ground of flang20-futile-r1) was not kept
+      full_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-sdk
+        local_tag: bigdft/sdk:flang20-futile-local-r2
+        local_image_id: sha256:4203270abc95d45ec5a384a23caf10652c620e38c50802ef552a90f0b7b18a02
+        publish: false
+      ci_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-ci-sdk
+        publish_tag: bigdft/core-ci-sdk:flang20-futile-r2
+        publication:
+          status: published
+          published_on: '2026-12-05'
+          registry_digest: sha256:6d26256e7e88a881c4fbe5c9c164ba6e0c2ae4cf24df682ae6a1a33a03d1e43c
+          compressed_size: 0.66 GB
+    commands:
+      ground: >-
+        docker build --file Dockerfiles/Dockerfile-ground-flang-ubuntu
+        --build-arg UBUNTU_VERSION=24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+        --build-arg LLVM_VERSION=20 --build-arg MPICH_VERSION=4.3.2
+        --tag bigdft/ground:flang20-r2 <empty-context>
+      full_sdk: >-
+        git -C <suite> archive 5022c6b78 | tar -x -C <ctx>;
+        docker build --no-cache --file Dockerfiles/Dockerfile-bigdft-sdk
+        --build-arg BASE_IMAGE=bigdft/ground:flang20-r2 --build-arg CODENAME=flang-futile
+        --build-arg BIGDFT_SUITE_SOURCE_MODE=copy --build-arg SDK_PACKAGES='cython29 PyYAML'
+        --build-arg SDK_CONDITIONS='+testing' --build-arg SDK_APT_UPGRADE=0
+        --tag bigdft/sdk:flang20-futile-local-r2 <ctx>
+      ci_sdk: >-
+        docker build --file Dockerfiles/Dockerfile-bigdft-ci-sdk
+        --build-arg SDK_IMAGE=bigdft/sdk:flang20-futile-local-r2
+        --build-arg BASE_IMAGE=bigdft/ground:flang20-r2 --build-arg CODENAME=flang-futile
+        --tag bigdft/core-ci-sdk:flang20-futile-r2 <empty-context>
+    validation:
+      - "Ground 3.4 min, full SDK 2.8 min, CI SDK 40 s."
+      - "The futile flang job script (autoreconf, configure CC=gcc FC=mpif90, make, OMP_NUM_THREADS=2 make -C tests/flib check-local) succeeds in the CI SDK; all self-checking contracts pass."
+    retention:
+      keep_ground_locally: true
+      keep_full_sdk_locally: true
+
   - id: gnu-ubuntu24-kokkos522-core-sdk-r1
     status: published-validated
     validated_on: '2026-11-23'

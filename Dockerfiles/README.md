@@ -14,6 +14,31 @@ This directory has been split to keep active recipes at top level and archive ol
 The exact commands of each validated image are in `container-catalog.yaml`. The sections below
 document the older `Dockerfile-bigdft` (oneAPI 2025.x) model.
 
+## Lean CI images
+
+CI runners keep pulled images on limited Docker storage, so CI jobs use **lean CI SDKs**,
+never full SDKs. The procedure (`procedures.lean_ci_sdk`) and the image used by each CI job
+(`ci_flavours`) are in `container-catalog.yaml`. In short:
+
+1. Build the ground (toolchain) image and, on it, the full SDK with `Dockerfile-bigdft-sdk`.
+   Both stay local.
+2. Assemble the CI SDK with `Dockerfile-bigdft-ci-sdk`, passing the full SDK as `SDK_IMAGE` and
+   **the same ground** as `BASE_IMAGE`. Only `/opt/upstream`, the Suite sources (without
+   `.git`), the rcfiles, the helper scripts and the NTPoly tarball are copied onto a fresh
+   ground: build trees, checkouts and the tarball cache are left behind.
+3. Validate by running the consuming CI job's script inside the CI SDK, then publish only the
+   CI SDK as `bigdft/core-ci-sdk:<flavour>-rN` and record its digest in the catalog.
+
+Example (OpenCL job, 1.53 GB full SDK reduced to the lean `-r2`):
+
+```bash
+docker build --file Dockerfiles/Dockerfile-bigdft-ci-sdk \
+  --build-arg SDK_IMAGE=bigdft/sdk:ubuntu24-ocl-pocl-r1 \
+  --build-arg BASE_IMAGE=bigdft/ground:ubuntu24-ci-opencl-pocl \
+  --build-arg CODENAME=ubuntu-ocl \
+  --tag bigdft/core-ci-sdk:ubuntu24-ocl-pocl-r2 <empty-context>
+```
+
 ## Top-Level Policy
 
 Top-level `Dockerfiles/` keeps only:
