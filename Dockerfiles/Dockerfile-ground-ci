@@ -53,6 +53,9 @@ RUN apt-get update \
 # Build with: docker build --target opencl-pocl -t bigdft/ground:ubuntu24-ci-opencl-pocl .
 FROM opencl AS opencl-pocl
 
+# Dockerfile-bigdft-sdk and the BigDFT installer scripts expect PYTHON (as in the other grounds).
+ENV PYTHON=python3
+
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pocl-opencl-icd clinfo \
  && rm -rf /var/lib/apt/lists/*

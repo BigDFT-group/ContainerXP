@@ -209,7 +209,8 @@ images:
         publish_tag: bigdft/ground:ubuntu24-ci-opencl-pocl
         publication:
           status: published
-          registry_digest: sha256:0877d5e11190979418f3980ef9374ac8969a0269731f7ea1093d90e8d323d854
+          republished_on: '2026-12-05'  # with ENV PYTHON=python3 (previous digest sha256:0877d5e1...)
+          registry_digest: sha256:d1dca00c9c29926efa7c690361cb9fc82445f10a703388b2931912997dd0326c
     commands:
       ground: >-
         docker build --pull --file Dockerfiles/Dockerfile-ground-ci --target opencl-pocl
@@ -227,6 +228,70 @@ images:
     operational_notes:
       - Without an OpenCL runtime, bigdft/ground:ubuntu24-ci-opencl has no OpenCL device; this variant adds POCL for CPU-only runners.
       - GPU OpenCL tests need a GPU runner and the vendor ICD (e.g. NVIDIA through the container runtime).
+
+  - id: ubuntu24-ocl-pocl-sdk-r1
+    status: published-validated
+    validated_on: '2026-12-05'
+    consumer: BigDFT Suite OpenCL CI job (build with no_upstream, OCL tests on POCL, dist, Debian package)
+    codename: ubuntu-ocl
+    source:
+      suite_remote: https://gitlab.com/luigigenovese/bigdft-suite.git
+      suite_branch: feat/ocl-exact-exchange  # l_sim/bigdft-suite!450; rcfiles/ubuntu-ocl{,-upstream}.rc
+      suite_commit: ba6ae7752
+      source_mode: copy
+      tarballs_remote: https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
+      tarballs_branch: core-plugins
+    selection:
+      target_flavor: core
+      sdk_packages:
+        - core-upstream-suite   # GaIn, libxc, libyaml, PyYAML (GaIn and libxc built PIC)
+      sdk_conditions: "+testing"
+      platform:
+        ubuntu: "24.04"
+        compilers: gcc 13, OpenMPI (mpif90)
+        opencl: POCL CPU device (pocl-opencl-icd)
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-ci
+        docker_target: opencl-pocl
+        local_tag: bigdft/ground:ubuntu24-ci-opencl-pocl
+        note: rebuilt with ENV PYTHON=python3, needed by Dockerfile-bigdft-sdk (bigdft-upstream)
+      full_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-sdk  # unmodified
+        local_tag: bigdft/sdk:ubuntu24-ocl-pocl-r1
+        local_image_id: sha256:38bdc853718883981da6f46665aa8497ad591513c147e6a404e95d7e464d8c71
+        publish: true
+        publish_tag: bigdft/sdk:ubuntu24-ocl-pocl-r1
+        publication:
+          status: published
+          published_on: '2026-12-05'
+          registry_digest: sha256:38bdc853718883981da6f46665aa8497ad591513c147e6a404e95d7e464d8c71
+    commands:
+      full_sdk: >-
+        git -C <suite> archive ba6ae7752 | tar -x -C <ctx>;
+        docker build --file Dockerfiles/Dockerfile-bigdft-sdk
+        --build-arg BASE_IMAGE=bigdft/ground:ubuntu24-ci-opencl-pocl
+        --build-arg CODENAME=ubuntu-ocl
+        --build-arg BIGDFT_SUITE_SOURCE_MODE=copy
+        --build-arg SDK_PACKAGES='core-upstream-suite'
+        --build-arg SDK_CONDITIONS='+testing'
+        --tag bigdft/sdk:ubuntu24-ocl-pocl-r1 <ctx>
+      ci_validation: >-
+        the OpenCL job script of l_sim/bigdft-suite!450 (.gitlab-ci.yml) run in the image
+        with the Suite checkout mounted.
+    validation:
+      - /opt/upstream contains libGaIn.a, libxc.a, libxcf03.a, libyaml and PyYAML; /opt/upstream/bin/bigdftvars.sh present; image 1.53 GB.
+      - "OpenCL job reproduced locally: build of the 10 Suite modules only (futile atlab psolver ntpoly chess libABINIT liborbs PyBigDFT bigdft spred) 438 s; cubic OCL 8.4e-9 and H-HF-OCL 5.7e-15 (tolerance 1.1e-11) pass; dist and dpkg-buildpackage succeed; 488 s in total (the same job builds the upstream packages too on bigdft/ground:ubuntu24-ci-opencl-pocl)."
+    update_triggers:
+      - Edits to rcfiles/ubuntu-ocl-upstream.rc, rcfiles/ubuntu-system-upstream.rc or the upstream modules of core-upstream-suite.
+      - Rebuild of bigdft/ground:ubuntu24-ci-opencl-pocl.
+      - Changes to Dockerfile-bigdft-sdk.
+    retention:
+      keep_ground_locally: true
+      keep_full_sdk_locally: true
+    operational_notes:
+      - The Suite rcfile (ubuntu-ocl.rc) sets no_upstream and extra_prefixes /opt/upstream; jobs must source /opt/upstream/bin/bigdftvars.sh first.
+      - The Suite builds shared libraries, so the static GaIn and libxc must be position independent (set in ubuntu-ocl-upstream.rc).
 
   - id: ubuntu24-flang20-mpich-ground
     status: validated-local
