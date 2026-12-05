@@ -23,15 +23,11 @@ procedures:
 ci_flavours:
   # Images used by CI jobs (l_sim/bigdft-suite .gitlab-ci.yml and futile/.gitlab-ci*.yml), 2026-12-05.
   # compressed: registry size of the tag in use.
-  - jobs: [oneapi26-cuda]
-    image: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu26-cuda13.3-lean
-    kind: lean CI SDK
-    compressed: 4.96 GB
-    plan: replace by the SIRIUS-enabled lean CI SDK (same chain, oneapi-cuda-sirius rcfiles) so that sirius-cpu can reuse the build
-  - jobs: [sirius-cpu, sirius-gpu]  # l_sim/bigdft-suite!447, gated by RUN_SIRIUS_TESTS
+  - jobs: [oneapi26-cuda, sirius-cpu, sirius-gpu]  # l_sim/bigdft-suite!447; sirius-gpu needs a gpu runner
     image: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-r1
     kind: lean CI SDK
-    plan: full SDK bigdft/core-sdk:oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-r1 in progress
+    compressed: 7.38 GB (larger than the 4.96 GB lean image without the ScaLAPACK SIRIUS stack and g++-16 headers)
+    plan: replaces bigdft/core-ci-sdk:oneapi-2026.1-ubuntu26-cuda13.3-lean (4.96 GB) for oneapi26-cuda; sirius-cpu runs on every pipeline
   - jobs: [OpenCL]
     image: bigdft/core-ci-sdk:ubuntu24-ocl-pocl-r2
     kind: lean CI SDK
@@ -629,6 +625,74 @@ images:
     retention:
       keep_ground_locally: true
       keep_full_sdk_locally: true
+
+  - id: oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-ci-sdk-r1
+    status: published-validated
+    validated_on: '2026-12-05'
+    consumer: BigDFT Suite oneapi26-cuda, sirius-cpu and sirius-gpu CI jobs (l_sim/bigdft-suite!447)
+    codename: oneapi-cuda-sirius
+    procedure: lean_ci_sdk
+    source:
+      suite_remote: https://gitlab.com/luigigenovese/bigdft-suite.git
+      suite_branch: feat/sirius-oneapi-cuda
+      suite_commit: 92f149d4a
+      source_mode: copy
+      tarballs_branch: core-plugins
+    selection:
+      target_flavor: core
+      optional_conditions: [oneapi, sycl, python, devdoc, simulation, sirius, kokkos]
+      sdk_packages: [boost, swig, core-upstream-suite]
+      kokkos_cuda_arch: TURING75
+      platform: {ubuntu: '26.04', oneapi: '2026.1', cuda: '13.3'}
+      sirius: "7.x with MKL ScaLAPACK (Intel MPI BLACS) and CUDA (sm_75); Umpire/camp v2026.07.2 with CUDA"
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-oneapi-latest
+        local_tag: bigdft/ground:oneapi-2026.1-ubuntu26-cuda13.3-lean-r2
+        local_image_id: sha256:ece1d2b8daeee44e841ef60d51f4986c8dc6fb1b15765839f9c507fb952795e2
+        publish: false
+        note: >-
+          lean-r2 carries the g++-16 headers. On bigdft/ground:oneapi-2026.1-ubuntu26-cuda13.3-lean,
+          icpx selects /usr/lib/gcc/x86_64-linux-gnu/16 (no libstdc++-16-dev) and fails with
+          "C++ header location not resolved" (first seen at the boost configure step).
+      full_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-sdk
+        local_tag: bigdft/core-sdk:oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-r1
+        local_image_id: sha256:9f9c776a2160d9d6a0b4ae28b31a90afa9e335685789c1bcbe67cf712ecf58bd
+        publish: false
+      ci_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-ci-sdk
+        publish_tag: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-r1
+        publication:
+          status: published
+          published_on: '2026-12-05'
+          registry_digest: sha256:639c73b83e9e8cf4944c17898f504b7e865f666194b98227bd09250a9fa00e31
+          compressed_size: 7.38 GB (larger than the 4.96 GB lean image without the ScaLAPACK SIRIUS stack and g++-16 headers)
+    commands:
+      full_sdk: >-
+        git -C <suite> archive 92f149d4a | tar -x -C <ctx>;
+        docker build --network=host --file Dockerfiles/Dockerfile-bigdft-sdk --target sdk
+        --build-arg BASE_IMAGE=bigdft/ground:oneapi-2026.1-ubuntu26-cuda13.3-lean-r2
+        --build-arg CODENAME=oneapi-cuda-sirius --build-arg SDK_KOKKOS_CUDA_ARCH=TURING75
+        --build-arg BIGDFT_SUITE_SOURCE_MODE=copy
+        --build-arg SDK_PACKAGES='boost swig core-upstream-suite'
+        --build-arg SDK_CONDITIONS='+oneapi,+sycl,+python,+devdoc,+simulation,+sirius,+kokkos'
+        --tag bigdft/core-sdk:oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-r1 <ctx>
+      ci_sdk: >-
+        docker build --file Dockerfiles/Dockerfile-bigdft-ci-sdk
+        --build-arg SDK_IMAGE=bigdft/core-sdk:oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-r1
+        --build-arg BASE_IMAGE=bigdft/ground:oneapi-2026.1-ubuntu26-cuda13.3-lean-r2
+        --build-arg CODENAME=oneapi-cuda-sirius --build-arg SDK_KOKKOS_CUDA_ARCH=TURING75
+        --tag bigdft/core-ci-sdk:oneapi-2026.1-ubuntu26-cuda13.3-turing75-sirius-r1 <empty-context>
+    validation:
+      - "Full SDK 14 min (36 modules, SIRIUS included); CI SDK 24.9 GB local vs 33.2 GB full SDK."
+      - "oneapi26-cuda job script of l_sim/bigdft-suite at ba1c5d7ec in the CI SDK: Suite build (oneapi-cuda-hpc.rc) 306 s; libbigdft links libsirius and libmkl_scalapack_lp64; cubic C passes; PSolver PS_Basics_ortho passes with ONEMKL and ONEMATH (9.4e-12)."
+      - "sirius-cpu on that build: Si8-sirius yaml 3.5e-13 (tolerance 1.1e-11), text 1.2e-10 (1e-7), with run_parallel='mpirun -np 2' (Intel MPI rejects the OpenMPI options of test_environment_variables)."
+    retention:
+      keep_ground_locally: true
+      keep_full_sdk_locally: true
+    operational_notes:
+      - sirius-gpu (make check-gpu) needs a runner with an NVIDIA GPU of compute capability >= 7.5; not validated in this image.
 
   - id: gnu-ubuntu24-kokkos522-core-sdk-r1
     status: published-validated
