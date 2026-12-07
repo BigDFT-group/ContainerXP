@@ -16,7 +16,7 @@ WORKDIR /opt
 ENV LARA_SDK_DOCKERFILE_DATE=2026-01-07-4
 
 # Clone sources only to read pyproject metadata and resolve deps
-RUN git clone --depth=1 -b configlite https://gitlab.com/l_sim/ontoflow.git
+RUN git clone --depth=1 -b configlite https://gitlab.com/l_sim/ia_tools/ontoflow.git
 RUN git clone --depth=1 -b entrypoint https://gitlab.com/l_sim/lara-hpc.git
 
 # 1) Resolve ONTOFLOW dependency plan (dry-run; installs nothing)

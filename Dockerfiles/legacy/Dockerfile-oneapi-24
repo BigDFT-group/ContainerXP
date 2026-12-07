@@ -36,7 +36,7 @@ FROM base AS precompile
 
 ENV BIGDFT_SUITE_TARBALLDIR /opt/bigdft/bigdft-upstream-tarballs
 
-#RUN git clone --depth 1 -b total https://gitlab.com/l_sim/bigdft-upstream-tarballs.git $BIGDFT_SUITE_TARBALLDIR
+#RUN git clone --depth 1 -b total https://gitlab.com/l_sim/bigdft/upstream-tarballs.git $BIGDFT_SUITE_TARBALLDIR
 
 ENV CONTAINER_DATE 24-10-20-1
 

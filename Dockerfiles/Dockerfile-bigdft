@@ -67,7 +67,7 @@ ARG BIGDFT_SUITE_SOURCE_MODE=git
 ARG BIGDFT_SUITE_COPY_SUBDIR=.
 ARG BIGDFT_SUITE_SOURCES_DIR=/opt/bigdft/sources
 ARG BIGDFT_RCFILES_DIR=/opt/bigdft/rcfiles
-ARG UPSTREAM_TARBALLS_URL=https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
+ARG UPSTREAM_TARBALLS_URL=https://gitlab.com/l_sim/bigdft/upstream-tarballs.git
 ARG UPSTREAM_TARBALLS_BRANCH=core-plugins
 # Core upstream plug-ins support python, developer documentation, simulation,
 # and (on a compatible oneAPI image) SYCL/DBFFT. This GNU profile deliberately

@@ -297,7 +297,7 @@ images:
       suite_branch: feat/ocl-exact-exchange  # l_sim/bigdft-suite!450; rcfiles/ubuntu-ocl{,-upstream}.rc
       suite_commit: ba6ae7752
       source_mode: copy
-      tarballs_remote: https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
+      tarballs_remote: https://gitlab.com/l_sim/bigdft/upstream-tarballs.git
       tarballs_branch: core-plugins
     selection:
       target_flavor: core
@@ -469,7 +469,7 @@ images:
       suite_branch: futile-packaging-flang  # l_sim/bigdft-suite!445; rcfiles from flang-futile-sdk
       suite_commit: 5022c6b780aaf5ae5840d58649655df485e5d021  # parent 245f5c896 (long-double-inc)
       source_mode: copy  # build context = `git archive 5022c6b78`; no network fetch of suite sources
-      tarballs_remote: https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
+      tarballs_remote: https://gitlab.com/l_sim/bigdft/upstream-tarballs.git
       tarballs_branch: core-plugins
     selection:
       target_flavor: futile-only
@@ -705,7 +705,7 @@ images:
       suite_commit: 21280915eac504aa63c7f46b3cc5958f609c8e6a
       validation_suite_commit: 8ba7bc003c3943c899ce121276d2c8dba04ef3b5
       source_mode: git-archive-copy
-      tarballs_remote: https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
+      tarballs_remote: https://gitlab.com/l_sim/bigdft/upstream-tarballs.git
       tarballs_branch: core-plugins
       tarballs_commit: dbd9834f5ac04ef3f3caa5a838ee62bf0657d0d6
     selection:

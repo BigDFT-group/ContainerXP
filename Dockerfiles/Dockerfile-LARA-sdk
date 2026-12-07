@@ -50,7 +50,7 @@ WORKDIR /opt
 
 ENV LARA_SDK_DOCKERFILE_DATE=2025-10-30
 
-RUN git clone --depth=1 https://gitlab.com/l_sim/ontoflow.git 
+RUN git clone --depth=1 https://gitlab.com/l_sim/ia_tools/ontoflow.git 
 
 RUN pip install -e ontoflow
 

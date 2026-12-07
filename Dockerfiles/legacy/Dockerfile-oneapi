@@ -22,7 +22,7 @@ ENV JHBUILD_RUN_AS_ROOT "please do it"
 
 FROM base AS precompile
 
-RUN git clone --depth 1 -b total https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
+RUN git clone --depth 1 -b total https://gitlab.com/l_sim/bigdft/upstream-tarballs.git
 
 ENV BIGDFT_SUITE_TARBALLDIR /opt/bigdft/bigdft-upstream-tarballs
 
@@ -98,7 +98,7 @@ RUN chmod +x /bin/bigdft.sh
 
 ENTRYPOINT ["bigdft.sh"]
 
-# RUN git clone --depth 1 -b bundler https://gitlab.com/l_sim/bundler.git
+# RUN git clone --depth 1 -b bundler https://gitlab.com/l_sim/bigdft/bundler.git
 
 # WORKDIR /opt/bigdft/bundler
 
@@ -106,11 +106,11 @@ ENTRYPOINT ["bigdft.sh"]
 
 # WORKDIR /opt/bigdft
 
-# RUN git clone --depth 1  https://gitlab.com/l_sim/bigdft-modulesets.git modulesets
+# RUN git clone --depth 1  https://gitlab.com/l_sim/bigdft/modulesets.git modulesets
 
-# RUN git clone --depth 1 -b total https://gitlab.com/l_sim/bigdft-upstream-tarballs.git tarballs-extra
+# RUN git clone --depth 1 -b total https://gitlab.com/l_sim/bigdft/upstream-tarballs.git tarballs-extra
 
-# RUN git clone --depth 1  https://gitlab.com/l_sim/bigdft-rcfiles.git rcfiles
+# RUN git clone --depth 1  https://gitlab.com/l_sim/bigdft/rcfiles.git rcfiles
 
 # RUN git clone --depth 1 -b 1.9.3-new https://gitlab.com/luigigenovese/bigdft-suite.git sources
 
