@@ -28,6 +28,11 @@ ci_flavours:
     kind: lean CI SDK
     compressed: 7.38 GB (larger than the 4.96 GB lean image without the ScaLAPACK SIRIUS stack and g++-16 headers)
     plan: replaces bigdft/core-ci-sdk:oneapi-2026.1-ubuntu26-cuda13.3-lean (4.96 GB) for oneapi26-cuda; sirius-cpu runs on every pipeline
+  - jobs: [oneapi24-sirius, sirius-cpu]  # planned (l_sim/bigdft-suite branch ci-sirius-cpu-u24); not yet in .gitlab-ci.yml
+    image: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu24-sirius-cpu-r1
+    kind: lean CI SDK, CPU only
+    compressed: pending publication (11.9 GB local)
+    plan: sirius-cpu on Ubuntu 24.04 on every runner, including Linux 4.15 hosts (ILL Clab1); the 26.04/CUDA image keeps oneapi26-cuda and sirius-gpu
   - jobs: [OpenCL]
     image: bigdft/core-ci-sdk:ubuntu24-ocl-pocl-r2
     kind: lean CI SDK
@@ -693,6 +698,80 @@ images:
       keep_full_sdk_locally: true
     operational_notes:
       - sirius-gpu (make check-gpu) needs a runner with an NVIDIA GPU of compute capability >= 7.5; not validated in this image.
+
+  - id: oneapi-2026.1-ubuntu24-sirius-cpu-ci-sdk-r1
+    status: built-validated-local
+    validated_on: '2026-12-10'
+    consumer: >-
+      BigDFT Suite sirius-cpu CI job on every runner, including ILL Clab1 (Linux 4.15),
+      where the Ubuntu 26.04 sirius-r1 image fails (l_sim/bigdft-suite!468 diagnostics).
+      The 26.04/CUDA image stays for oneapi26-cuda and sirius-gpu.
+    codename: oneapi-sirius-cpu
+    procedure: lean_ci_sdk
+    source:
+      suite_remote: https://gitlab.com/l_sim/bigdft-suite.git
+      suite_branch: ci-sirius-cpu-u24
+      suite_commit: b06f36d6c
+      source_mode: copy
+      tarballs_branch: core-plugins
+    selection:
+      target_flavor: core
+      optional_conditions: [python, simulation, sirius]
+      sdk_packages: [boost, swig, core-upstream-suite]
+      platform: {ubuntu: '24.04', oneapi: '2026.1', cuda: none}
+      sirius: "7.x on the CPU with MKL ScaLAPACK (Intel MPI BLACS); Umpire and SIRIUS built with g++ (icpx 2026 rejects fmt consteval)"
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-oneapi-latest
+        local_tag: bigdft/ground:oneapi-2026.1-ubuntu24-nocuda-r1
+        local_image_id: sha256:b155e5ce165c
+        size: 10.5 GB
+        publish: false
+      full_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-sdk
+        local_tag: bigdft/core-sdk:oneapi-2026.1-ubuntu24-sirius-cpu-r1
+        local_image_id: sha256:4336497bf64f
+        size: 16.4 GB
+        publish: false
+      ci_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-ci-sdk
+        local_tag: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu24-sirius-cpu-r1
+        local_image_id: sha256:bd57fdbbce55
+        size: 11.9 GB (against 24.9 GB for the 26.04/CUDA sirius-r1 CI SDK)
+        publish_tag: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu24-sirius-cpu-r1
+        publication:
+          status: pending-owner-approval
+    commands:
+      ground: >-
+        docker build --network=host --file Dockerfiles/Dockerfile-ground-oneapi-latest
+        --build-arg FORCE_IPV6=1 --build-arg UBUNTU_VERSION=24.04 --build-arg CUDA_TOOLKIT=none
+        --tag bigdft/ground:oneapi-2026.1-ubuntu24-nocuda-r1 .
+      full_sdk: >-
+        git -C <suite> archive b06f36d6c | tar -x -C <ctx>;
+        docker build --network=host --file Dockerfiles/Dockerfile-bigdft-sdk --target sdk
+        --build-arg BASE_IMAGE=bigdft/ground:oneapi-2026.1-ubuntu24-nocuda-r1
+        --build-arg CODENAME=oneapi-sirius-cpu --build-arg BIGDFT_SUITE_SOURCE_MODE=copy
+        --build-arg SDK_APT_UPGRADE=0 --build-arg SDK_APT_PACKAGES='gettext intltool libmount-dev libselinux1-dev'
+        --build-arg SDK_PACKAGES='boost swig core-upstream-suite'
+        --build-arg SDK_CONDITIONS='+python,+simulation,+sirius'
+        --tag bigdft/core-sdk:oneapi-2026.1-ubuntu24-sirius-cpu-r1 <ctx>
+      ci_sdk: >-
+        docker build --file Dockerfiles/Dockerfile-bigdft-ci-sdk
+        --build-arg SDK_IMAGE=bigdft/core-sdk:oneapi-2026.1-ubuntu24-sirius-cpu-r1
+        --build-arg BASE_IMAGE=bigdft/ground:oneapi-2026.1-ubuntu24-nocuda-r1
+        --build-arg CODENAME=oneapi-sirius-cpu
+        --tag bigdft/core-ci-sdk:oneapi-2026.1-ubuntu24-sirius-cpu-r1 <empty-context>
+    validation:
+      - "SIRIUS, SpFFT, SpLA, COSTA and Umpire in /opt/upstream link no CUDA library."
+      - "In the CI SDK: Installer autogen, then the Suite build with oneapi-sirius-cpu.rc, 273 s; libbigdft-1.so links libsirius, libsirius_cxx and libmkl_scalapack_lp64."
+      - "cubic C passes (OMP_NUM_THREADS=2)."
+      - "Si8-sirius with run_parallel='mpirun -np 2' (Intel MPI): Test succeeded, maximum discrepancy 3.48e-13, as with the 26.04 sirius-r1 image (3.5e-13)."
+    retention:
+      keep_ground_locally: true
+      keep_full_sdk_locally: true
+    operational_notes:
+      - "The first full SDK attempt failed in Umpire: icpx 2026 rejects the consteval format strings of fmt. Umpire is built with g++ (oneapi-sirius-cpu-upstream.rc), as in the CUDA chain."
+      - "Not yet run on ILL Clab1: that check needs the published image and the suite CI job."
 
   - id: gnu-ubuntu24-kokkos522-core-sdk-r1
     status: published-validated
