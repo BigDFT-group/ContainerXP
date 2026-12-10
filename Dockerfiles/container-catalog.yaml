@@ -31,7 +31,7 @@ ci_flavours:
   - jobs: [oneapi24-sirius, sirius-cpu]  # planned (l_sim/bigdft-suite branch ci-sirius-cpu-u24); not yet in .gitlab-ci.yml
     image: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu24-sirius-cpu-r1
     kind: lean CI SDK, CPU only
-    compressed: pending publication (11.9 GB local)
+    compressed: 3.05 GB
     plan: sirius-cpu on Ubuntu 24.04 on every runner, including Linux 4.15 hosts (ILL Clab1); the 26.04/CUDA image keeps oneapi26-cuda and sirius-gpu
   - jobs: [OpenCL]
     image: bigdft/core-ci-sdk:ubuntu24-ocl-pocl-r2
@@ -700,7 +700,7 @@ images:
       - sirius-gpu (make check-gpu) needs a runner with an NVIDIA GPU of compute capability >= 7.5; not validated in this image.
 
   - id: oneapi-2026.1-ubuntu24-sirius-cpu-ci-sdk-r1
-    status: built-validated-local
+    status: published-validated
     validated_on: '2026-12-10'
     consumer: >-
       BigDFT Suite sirius-cpu CI job on every runner, including ILL Clab1 (Linux 4.15),
@@ -740,7 +740,10 @@ images:
         size: 11.9 GB (against 24.9 GB for the 26.04/CUDA sirius-r1 CI SDK)
         publish_tag: bigdft/core-ci-sdk:oneapi-2026.1-ubuntu24-sirius-cpu-r1
         publication:
-          status: pending-owner-approval
+          status: published
+          published_on: '2026-12-10'
+          registry_digest: sha256:bd57fdbbce55aee90a0f8a6fef0d149998a6b6a77be9e9598f79840ffe4399b2
+          compressed_size: 3.05 GB (against 7.38 GB for the 26.04/CUDA sirius-r1 CI SDK)
     commands:
       ground: >-
         docker build --network=host --file Dockerfiles/Dockerfile-ground-oneapi-latest
