@@ -1,0 +1,69 @@
+# syntax=docker/dockerfile:1
+# CPU compiler diagnostics. The classic Flang target uses the public ROCm
+# 7.0.1 repository. AOCC uses the 5.2.0 Debian package supplied by the caller.
+ARG BASE_IMAGE=bigdft/ground:gnu-ubuntu24
+ARG COMPILER_FLAVOR=rocm-classic
+FROM ${BASE_IMAGE} AS base
+LABEL maintainer=bigdft-developers@lists.launchpad.net
+
+FROM base AS rocm-classic
+RUN set -eux; \
+    curl -fsSL https://repo.radeon.com/rocm/rocm.gpg.key -o /tmp/rocm.gpg.key; \
+    gpg --dearmor -o /usr/share/keyrings/rocm-7.0.1.gpg /tmp/rocm.gpg.key; \
+    rm /tmp/rocm.gpg.key; \
+    printf '%s\n' 'deb [arch=amd64 signed-by=/usr/share/keyrings/rocm-7.0.1.gpg] https://repo.radeon.com/rocm/apt/7.0.1 noble main' \
+        > /etc/apt/sources.list.d/rocm-7.0.1.list; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        'openmp-extras-dev=20.70.0.70001-42~24.04'; \
+    rm -rf /var/lib/apt/lists/*; \
+    printf '%s\n' '#!/bin/sh' 'exec /opt/rocm-7.0.1/lib/llvm/bin/flang-classic "$@"' \
+        > /usr/local/bin/bigdft-diagnostic-fc; \
+    chmod +x /usr/local/bin/bigdft-diagnostic-fc; \
+    printf '%s\n' /opt/rocm-7.0.1/lib /opt/rocm-7.0.1/lib/llvm/lib \
+        > /etc/ld.so.conf.d/bigdft-diagnostic-fortran.conf; \
+    ldconfig; \
+    bigdft-diagnostic-fc --version | grep -i flang-classic
+
+FROM ${COMPILER_FLAVOR} AS compiler
+ENV FC=bigdft-diagnostic-fc
+ENV F77=bigdft-diagnostic-fc
+
+FROM compiler AS ground
+ARG MPICH_VERSION=4.3.2
+ARG BUILD_JOBS=8
+ENV MPI_HOME=/opt/mpich
+RUN set -eux; \
+    mkdir /tmp/mpich; \
+    cd /tmp/mpich; \
+    curl -fsSL "https://github.com/pmodels/mpich/releases/download/v${MPICH_VERSION}/mpich-${MPICH_VERSION}.tar.gz" -o source.tar.gz; \
+    tar -xzf source.tar.gz --strip-components=1; \
+    ./configure --prefix="$MPI_HOME" CC=gcc CXX=g++ FC="$FC" F77="$F77" \
+      CFLAGS=-fPIC FCFLAGS=-fPIC FFLAGS=-fPIC \
+      --with-device=ch3:sock --disable-cxx --disable-doc --disable-shared --enable-static; \
+    make -j"$BUILD_JOBS"; \
+    make install; \
+    cd /; \
+    rm -rf /tmp/mpich; \
+    printf '%s\n' "$MPI_HOME/lib" > /etc/ld.so.conf.d/bigdft-diagnostic-mpi.conf; \
+    ldconfig
+ENV PATH=${MPI_HOME}/bin:${PATH}
+ENV LD_LIBRARY_PATH=${MPI_HOME}/lib:${LD_LIBRARY_PATH}
+ENV PKG_CONFIG_PATH=${MPI_HOME}/lib/pkgconfig:${PKG_CONFIG_PATH}
+ENV CMAKE_PREFIX_PATH=${MPI_HOME}:${CMAKE_PREFIX_PATH}
+
+FROM base AS aocc
+ARG AOCC_DEB_SHA256=10e8287be61d0181caf6bf00603a15b143ec79a5010f3fb7642036cc08763cb3
+RUN --mount=type=secret,id=aocc_deb,target=/tmp/aocc-compiler.deb,required=true \
+    set -eux; \
+    printf '%s  %s\n' "$AOCC_DEB_SHA256" /tmp/aocc-compiler.deb | sha256sum -c -; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/aocc-compiler.deb; \
+    rm -rf /var/lib/apt/lists/*; \
+    compiler=$(find /opt -path '*/bin/flang' -print -quit); \
+    test -x "$compiler"; \
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$compiler" > /usr/local/bin/bigdft-diagnostic-fc; \
+    chmod +x /usr/local/bin/bigdft-diagnostic-fc; \
+    dirname "$(dirname "$compiler")" | sed 's|$|/lib|' > /etc/ld.so.conf.d/bigdft-diagnostic-fortran.conf; \
+    ldconfig; \
+    bigdft-diagnostic-fc --version | grep -i AOCC
