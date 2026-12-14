@@ -551,6 +551,7 @@ images:
       - A standalone astruct.f90 compile passed with -O0 -fPIC -march=znver4. Its saved LLVM IR defines struct.BSS24 and uses it in astruct_yaml_output.
       - Both CI variants contain the paired rcfiles and offline NTPoly archive. The expected liborbs generic-resolution failure, GNU control, and private-name workaround were verified in both images.
       - The MPICH CI variant ran the two-rank Fortran check with network disabled and hostname localhost.
+      - The BigDFT GitLab job script ran offline in the MPICH variant on Suite review commit d1a92e265, built ATlab and liborbs, and saved the standalone astruct LLVM IR.
       - The reduced probe and unmodified liborbs io.f90 reproduced the AOCC diagnostic pair on classic Flang.
       - The GNU probe control and the private-specific-procedure rename passed the constructor compile checks.
       - Patched liborbs installed with -lstdc++ and a linked smoke program passed the default and explicit public constructor calls.
