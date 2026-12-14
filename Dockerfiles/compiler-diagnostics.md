@@ -90,13 +90,27 @@ The serial and MPICH SDKs both built ATlab, including `astruct.f90`, with
 @.BSS24 = internal global %struct.BSS24 <{[160 x i8] zeroinitializer }> , align 32
 ```
 
-The local `astruct_yaml_output` lowering uses this type. The native Adastra
-report records an undefined reference to the same generated type name.
-Classic Flang can assign different names to compiler-generated types across
-builds, so compare the declarations and code that uses them. Capturing the
-native `ftn -craype-verbose` invocation and its saved IR would make the
-comparison reproducible. The Docker builds and local checks can run
-independently of Adastra.
+The local `astruct_yaml_output` lowering uses this type. On Adastra, a
+single-file replay under CPE 26.03 with `amd/7.0.1` and
+`ftn -craype-verbose -save-temps=obj` reproduced the undefined type.
+The saved host IR references `%struct.BSS24` in the internal function
+`at_struct_astruct_yaml_output_extra_info` and contains no definition for it.
+Compiler-generated type names can change across builds, so compare the
+function and the instructions at the reference as well as the type name.
+
+The native replay used `-O2 -fPIC -fopenmp -g`, the Genoa CPU target, the
+MI300A `gfx942` OpenMP offload target and the Cray-provided include paths.
+The portable image compiled the original source with the recovered CPU and
+OpenMP target flags and the Docker-built modules. The offload compile used
+`-nogpulib` for this compiler-only check. The image is a portable comparison
+point for ATlab CI. The malformed IR has been reproduced on Adastra.
+
+On Adastra, giving the nested helper an explicit `atomic_structure`
+argument still produced invalid LLVM IR. Moving the same helper to private
+module scope compiled `astruct.o` with the original native flags. The two
+call sites and the charge, spin and frozen-atom predicates are retained.
+A local YAML smoke test produced equal positions and attribute values for
+plain, charged, spin-bearing and frozen atoms before and after the change.
 [HPE CPE 26.03 `ftn` reference](https://cpe.ext.hpe.com/docs/26.03/craype/ftn.html)
 
 ## Compact CI images

@@ -543,6 +543,9 @@ images:
       - MPICH compiled a program using the Fortran MPI module and ran it on two local ranks.
       - Clean serial and MPICH builds both completed ATlab including astruct.f90.
       - Both compact CI images cleanly rebuilt ATlab with networking disabled. Both standalone Genoa compiles emitted an object and LLVM IR that defines struct.BSS24.
+      - The original ATlab file also compiled locally with the recovered Genoa and gfx942 OpenMP flags, portable module files, and -nogpulib for the offload compile.
+      - The native Adastra CPE 26.03 replay emitted undefined struct.BSS24 in astruct_yaml_output's internal extra_info helper. A module-scope helper compiled with the original native flags.
+      - A local YAML smoke program verified unchanged positions, charge, spin and frozen-atom flags with the native compile workaround.
       - A standalone astruct.f90 compile passed with -O0 -fPIC -march=znver4. Its saved LLVM IR defines struct.BSS24 and uses it in astruct_yaml_output.
       - Both CI variants contain the paired rcfiles and offline NTPoly archive. The expected liborbs generic-resolution failure, GNU control, and private-name workaround were verified in both images.
       - The MPICH CI variant ran the two-rank Fortran check with network disabled and hostname localhost.
