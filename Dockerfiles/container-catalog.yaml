@@ -508,6 +508,8 @@ images:
         dockerfile: Dockerfiles/Dockerfile-bigdft-ci-sdk
         codename: compiler-diagnostics
         apt_packages: [python3-yaml, libglib2.0-dev]
+        consumer_job: classic-flang-atlab-liborbs
+        consumer_image_variable: BIGDFT_CLASSIC_FLANG_CI_IMAGE
         variants:
           mpich:
             ground_variant: mpich

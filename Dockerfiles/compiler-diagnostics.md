@@ -159,6 +159,15 @@ Both CI variants passed the offline ATlab rebuild and the standalone compile.
 Both saved IR files define `%struct.BSS24`, and the MPICH image passed a
 two-rank Fortran check. These image tags are local.
 
+The BigDFT Suite `classic-flang-atlab-liborbs` job uses the MPICH variant
+and builds the merge request checkout with the diagnostic rcfile. It checks
+`astruct.o` and liborbs `io.o`, then saves the `astruct.f90` compiler trace
+and LLVM IR. Once the MPICH image is available in the registry, set
+`BIGDFT_CLASSIC_FLANG_CI_IMAGE` to its image reference with `@sha256:…` to
+activate the job on merge request and default-branch pipelines. The
+ordinary Suite library checks still cover runtime behavior. The native
+Adastra result remains documented alongside the portable check.
+
 ## AOCC 5.2.0
 
 Set `AOCC_DEB` to the package obtained under AMD's license and build with
