@@ -464,6 +464,110 @@ images:
       - The base image sets PATH/LD_LIBRARY_PATH/CPATH and its own entrypoint, and the recipe keeps them unchanged.
       - Ground images do not need a codename/rcfile pair. An SDK step would need <name>-upstream.rc plus <name>.rc in the BigDFT suite, with rcfiles/leonardo_nvhpc.rc as a starting point.
 
+  - id: ubuntu24-rocm701-classic-fortran-diagnostics
+    status: validated-local
+    consumer: BigDFT Suite compiler diagnostics for Adastra CPE 26.03
+    codename: compiler-diagnostics
+    source:
+      suite_remote: https://gitlab.com/luigigenovese/bigdft-suite.git
+      suite_branch: compiler-diagnostics-sdk
+      suite_commit: 1a73391b6b0e9feaa883fed8de05bfdafbbe4801
+      rcfiles_branch: compiler-diagnostics-ci-review
+      rcfiles_commit: 07d237eed360def3f26aaefbaff6554f1da577f3
+      source_mode: copy with the diagnostic rcfile pair added to the pinned source export
+      tarballs_remote: https://gitlab.com/l_sim/bigdft-upstream-tarballs.git
+      tarballs_branch: core-plugins
+    selection:
+      target_flavor: cpu-compiler-diagnostics
+      sdk_packages: [libyaml]
+      sdk_conditions: '-kokkos,-sycl,-oneapi'
+      sdk_apt_packages: [python3-yaml, libglib2.0-dev]
+      sdk_apt_upgrade: false
+      platform:
+        ubuntu: '24.04'
+        compilers: 'GNU 13 C/C++ and ROCm 7.0.1 classic Flang'
+        classic_flang_revision: 01f4a3088ad8048bf474d03ad5f65964f49ee0dc
+        classic_flang_package: 'openmp-extras-dev=20.70.0.70001-42~24.04'
+        rocm_llvm_package: 'rocm-llvm=20.0.0.25314.70001-42~24.04'
+        mpi: MPICH 4.3.2 CH3 with static PIC libraries and classic Flang modules
+    lineage:
+      ground:
+        dockerfile: Dockerfiles/Dockerfile-ground-amd-fortran
+        base_image: bigdft/ground:gnu-ubuntu24
+        local_tag: bigdft/ground:rocm701-classic-mpich-local
+        serial_local_tag: bigdft/ground:rocm701-classic-compiler-local
+        publish: false
+      full_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-sdk
+        local_tag: bigdft/sdk:rocm701-classic-mpich-diagnostics-local
+        serial_local_tag: bigdft/sdk:rocm701-classic-serial-diagnostics-local
+        local_image_id: 'sha256:fb76f369c6c120d80f6d8f2ffee76ed8a36e477882806228cafb48b7d838a475'
+        serial_local_image_id: 'sha256:1d26e68ad9fcc856c81e22f35842ec74b9d3e34d1c7deaed023b433e7d141791'
+        publish: false
+      ci_sdk:
+        dockerfile: Dockerfiles/Dockerfile-bigdft-ci-sdk
+        codename: compiler-diagnostics
+        apt_packages: [python3-yaml, libglib2.0-dev]
+        consumer_job: classic-flang-atlab-liborbs
+        consumer_image_variable: BIGDFT_CLASSIC_FLANG_CI_IMAGE
+        variants:
+          mpich:
+            ground_variant: mpich
+            local_tag: bigdft/ci-sdk:rocm701-classic-mpich-diagnostics-r1
+            local_image_id: 'sha256:5d97b3d777914ae1edacd0998fc02270aa0110404e0c60011ff71c2962274030'
+          serial:
+            ground_variant: serial
+            local_tag: bigdft/ci-sdk:rocm701-classic-serial-diagnostics-r1
+            local_image_id: 'sha256:ab0f2736f3bec5fa3e50c90db1ebf0d69a30cd63dc67d92989b2086f7035ddcf'
+        publish: false
+    commands:
+      ground: >-
+        docker build -f Dockerfiles/Dockerfile-ground-amd-fortran --target ground
+        -t bigdft/ground:rocm701-classic-mpich-local Dockerfiles
+      full_sdk: >-
+        docker build -f Dockerfiles/Dockerfile-bigdft-sdk --target sdk
+        --build-arg BASE_IMAGE=bigdft/ground:rocm701-classic-mpich-local
+        --build-arg BIGDFT_SUITE_SOURCE_MODE=copy --build-arg CODENAME=compiler-diagnostics
+        --build-arg SDK_PACKAGES=libyaml --build-arg SDK_CONDITIONS=-kokkos,-sycl,-oneapi
+        --build-arg SDK_APT_PACKAGES='python3-yaml libglib2.0-dev' --build-arg SDK_APT_UPGRADE=0
+        -t bigdft/sdk:rocm701-classic-mpich-diagnostics-local <suite-export>
+      ci_sdk: >-
+        docker build -f Dockerfiles/Dockerfile-bigdft-ci-sdk
+        --build-arg SDK_IMAGE=bigdft/sdk:rocm701-classic-<variant>-diagnostics-local
+        --build-arg BASE_IMAGE=<matching-ground-tag>
+        --build-arg CODENAME=compiler-diagnostics
+        --build-arg CI_APT_PACKAGES='python3-yaml libglib2.0-dev'
+        -t bigdft/ci-sdk:rocm701-classic-<variant>-diagnostics-r1 Dockerfiles
+      validation_recipe: Dockerfiles/compiler-diagnostics.md
+    validation:
+      - Built both local SDK variants from a clean Suite source export.
+      - The classic Flang revision matches the Adastra native AMD environment.
+      - MPICH compiled a program using the Fortran MPI module and ran it on two local ranks.
+      - Clean serial and MPICH builds both completed ATlab including astruct.f90.
+      - Both compact CI images cleanly rebuilt ATlab with networking disabled. Both standalone Genoa compiles emitted an object and LLVM IR that defines struct.BSS24.
+      - The original ATlab file also compiled locally with the recovered Genoa and gfx942 OpenMP flags, portable module files, and -nogpulib for the offload compile.
+      - The native Adastra CPE 26.03 replay emitted undefined struct.BSS24 in astruct_yaml_output's internal extra_info helper. A module-scope helper compiled with the original native flags.
+      - A local YAML smoke program verified unchanged positions, charge, spin and frozen-atom flags with the native compile workaround.
+      - A standalone astruct.f90 compile passed with -O0 -fPIC -march=znver4. Its saved LLVM IR defines struct.BSS24 and uses it in astruct_yaml_output.
+      - Both CI variants contain the paired rcfiles and offline NTPoly archive. The expected liborbs generic-resolution failure, GNU control, and private-name workaround were verified in both images.
+      - The MPICH CI variant ran the two-rank Fortran check with network disabled and hostname localhost.
+      - The BigDFT GitLab job script ran offline in the MPICH variant on Suite review commit d1a92e265, built ATlab and liborbs, and saved the standalone astruct LLVM IR.
+      - The reduced probe and unmodified liborbs io.f90 reproduced the AOCC diagnostic pair on classic Flang.
+      - The GNU probe control and the private-specific-procedure rename passed the constructor compile checks.
+      - Patched liborbs installed with -lstdc++ and a linked smoke program passed the default and explicit public constructor calls.
+      - The existing wvf test compiled and linked. It segfaulted in BLAS dnrm2 while checking a mesh view created with the scalar-address overload.
+    update_triggers:
+      - Any edit to the diagnostic rcfiles or Suite revision.
+      - Any revision to the compiler, MPI, ground Dockerfile, or generic SDK or CI-SDK build.
+    retention:
+      keep_ground_locally: true
+      keep_full_sdk_locally: true
+      keep_ci_sdk_locally: true
+      rationale: Compare compiler behavior against the same source and toolchain revision.
+    operational_notes:
+      - The validation builds used upstream archives recovered from the cached GNU SDK as a local build-time source mirror.
+      - AOCC and CCE require their respective vendor packages before image validation.
+
   - id: ubuntu24-flang20-mpich-futile-sdk
     status: published-validated
     validated_on: '2026-11-26'
